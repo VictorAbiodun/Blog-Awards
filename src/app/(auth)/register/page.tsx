@@ -10,7 +10,7 @@ export default function RegisterPage() {
     <AuthSplit
       tone="gold"
       headline={"JOIN THE\nVOTE."}
-      sentence="One free account lets you fund a wallet and vote. We only ask for what voting needs: a name, an email and a password."
+      sentence="One free account lets you fund a wallet and vote. Sign in with Google, or use a name, email and password."
       title="Create your account"
     >
       <RegisterForm />

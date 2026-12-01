@@ -76,17 +76,6 @@ export function VotePanel({
     );
   }
 
-  if (!session.user.emailConfirmed) {
-    return (
-      <div className="flex flex-col items-start gap-4">
-        <Notice>Confirm your email before you vote. We sent you a link when you signed up.</Notice>
-        <LinkButton href={`/check-email?email=${encodeURIComponent(session.user.email)}`} size="lg">
-          Check my email
-        </LinkButton>
-      </div>
-    );
-  }
-
   if (season.votingStatus !== "open") {
     return (
       <StatusPanel

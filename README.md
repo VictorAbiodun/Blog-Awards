@@ -51,7 +51,7 @@ Try these:
 | Area | Routes |
 | --- | --- |
 | Public | `/` (home), `/nominees`, `/nominees/[slug]`, `/leaderboard`, `/contact`, `/terms`, `/privacy`, `/refunds` |
-| Accounts | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/check-email`, `/email-confirmed`, `/session-expired`, `/account-unavailable` |
+| Accounts | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/check-email`, `/email-confirmed`, `/continue` (OAuth), `/session-expired`, `/account-unavailable` |
 | Signed in | `/dashboard`, `/wallet`, `/settings`, `/receipts/[id]` |
 | Administrator | `/admin`, `/admin/artists`, `/admin/season`, `/admin/payments`, `/admin/suspicious`, `/admin/winners`, `/admin/audit` |
 

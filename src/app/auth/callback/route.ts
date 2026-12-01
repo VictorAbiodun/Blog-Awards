@@ -10,10 +10,10 @@ export async function GET(request: NextRequest) {
   const errorParam = requestUrl.searchParams.get("error");
   const errorDescription = requestUrl.searchParams.get("error_description");
 
-  // Determine destination URL
+  // Determine destination URL (may include a query, e.g. /continue?next=/wallet)
   let next = requestUrl.searchParams.get("next") ?? "/email-confirmed";
   // Protect against open redirects: must be relative path
-  if (!next.startsWith("/") || next.startsWith("//")) {
+  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
     next = "/email-confirmed";
   }
 

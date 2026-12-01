@@ -37,6 +37,42 @@ function client() {
   return createSupabaseBrowserClient();
 }
 
+function appOrigin() {
+  return typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+}
+
+function confirmationRedirect() {
+  return `${appOrigin()}/auth/callback?next=/email-confirmed`;
+}
+
+function throwAuthError(message: string): never {
+  const msg = message.toLowerCase();
+  if (msg.includes("already registered") || msg.includes("already been registered") || msg.includes("taken")) {
+    throw new ApiError("email_taken", "An account with that email already exists. Try logging in.");
+  }
+  if (
+    msg.includes("error sending confirmation email") ||
+    msg.includes("error sending email") ||
+    msg.includes("unable to send") ||
+    msg.includes("smtp")
+  ) {
+    throw new ApiError(
+      "email_delivery",
+      "We could not send the confirmation email. Use Resend once mail is working, or continue with Google.",
+    );
+  }
+  if (msg.includes("email not confirmed")) {
+    throw new ApiError("email_not_confirmed", "Confirm your email before you log in.");
+  }
+  if (msg.includes("provider is not enabled") || msg.includes("unsupported provider")) {
+    throw new ApiError(
+      "validation",
+      "Google sign-in is not enabled yet. Turn on the Google provider in the Supabase Auth dashboard.",
+    );
+  }
+  throw new ApiError("validation", message);
+}
+
 async function handleApiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const supabase = client();
   const { data: { session } } = await supabase.auth.getSession();
@@ -104,21 +140,20 @@ export const backendApi: BlogAwardApi = {
 
   async register({ displayName, email, password }) {
     const supabase = client();
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { display_name: displayName.trim() },
-        emailRedirectTo: `${origin}/auth/callback?next=/email-confirmed`,
+        emailRedirectTo: confirmationRedirect(),
       },
     });
 
-    if (error) {
-      if (error.message.toLowerCase().includes("already registered") || error.message.toLowerCase().includes("taken")) {
-        throw new ApiError("email_taken", "An account with that email already exists.");
-      }
-      throw new ApiError("validation", error.message);
+    if (error) throwAuthError(error.message);
+
+    // Existing emails often return 200 with an empty identities list.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new ApiError("email_taken", "An account with that email already exists. Try logging in.");
     }
 
     return { email: data.user?.email ?? email };
@@ -162,6 +197,21 @@ export const backendApi: BlogAwardApi = {
     };
   },
 
+  async loginWithGoogle({ next } = {}) {
+    const supabase = client();
+    const desired =
+      next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "";
+    const afterAuth = desired ? `/continue?next=${encodeURIComponent(desired)}` : "/continue";
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${appOrigin()}/auth/callback?next=${encodeURIComponent(afterAuth)}`,
+        queryParams: { access_type: "offline", prompt: "select_account" },
+      },
+    });
+    if (error) throwAuthError(error.message);
+  },
+
   async logout() {
     const supabase = client();
     await supabase.auth.signOut();
@@ -169,9 +219,8 @@ export const backendApi: BlogAwardApi = {
 
   async requestPasswordReset(email: string) {
     const supabase = client();
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
     await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${origin}/auth/callback?next=/reset-password`,
+      redirectTo: `${appOrigin()}/auth/callback?next=/reset-password`,
     });
   },
 
@@ -185,17 +234,14 @@ export const backendApi: BlogAwardApi = {
 
   async resendConfirmation(email: string) {
     const supabase = client();
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
     const { error } = await supabase.auth.resend({
       type: "signup",
       email,
       options: {
-        emailRedirectTo: `${origin}/auth/callback?next=/email-confirmed`,
+        emailRedirectTo: confirmationRedirect(),
       },
     });
-    if (error) {
-      throw new ApiError("validation", error.message);
-    }
+    if (error) throwAuthError(error.message);
   },
 
   async updateProfile({ displayName }) {

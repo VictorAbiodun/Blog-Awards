@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { isDemoMode } from "@/lib/demo-mode";
@@ -12,7 +13,9 @@ import { api } from "@/services";
 
 export function CheckEmail() {
   const router = useRouter();
-  const email = useSearchParams().get("email") ?? "";
+  const params = useSearchParams();
+  const email = params.get("email") ?? "";
+  const deliveryFailed = params.get("delivery") === "failed";
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,6 +34,12 @@ export function CheckEmail() {
 
   return (
     <div className="flex flex-col gap-5">
+      {deliveryFailed ? (
+        <Notice tone="error">
+          The first confirmation email did not send. That usually means custom SMTP is not finished in
+          the Supabase Auth dashboard. Use Resend below, or continue with Google.
+        </Notice>
+      ) : null}
       <p className="text-xl leading-[1.45]">
         {email ? (
           <>
@@ -45,6 +54,12 @@ export function CheckEmail() {
         {busy ? "Sending\u2026" : "Resend email"}
       </Button>
       <p className="text-base leading-[1.4] text-muted">Did not get it? Check your spam folder, then resend.</p>
+      {!isDemoMode ? (
+        <>
+          <AuthDivider />
+          <GoogleButton />
+        </>
+      ) : null}
       {isDemoMode ? (
         <Button
           tone="ground"

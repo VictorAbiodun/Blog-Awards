@@ -32,6 +32,7 @@ export type ApiErrorCode =
   | "invalid_credentials"
   | "email_not_confirmed"
   | "email_taken"
+  | "email_delivery"
   | "insufficient_credits"
   | "voting_closed"
   | "account_unavailable"
@@ -100,6 +101,11 @@ export interface BlogAwardApi {
   getSession(): Promise<Session>;
   register(input: { displayName: string; email: string; password: string }): Promise<{ email: string }>;
   login(input: { email: string; password: string }): Promise<User>;
+  /**
+   * Starts Google OAuth. The real backend redirects the browser to Google and
+   * then `/auth/callback`. Demo mode cannot do this.
+   */
+  loginWithGoogle(input?: { next?: string | null }): Promise<void>;
   logout(): Promise<void>;
   requestPasswordReset(email: string): Promise<void>;
   /**

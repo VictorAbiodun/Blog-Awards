@@ -46,7 +46,7 @@ export function WalletView() {
 
   const { balanceKobo, balancePoints, debits } = state.data;
   const currentPoints = balancePoints ?? balanceKobo;
-  const confirmed = user?.emailConfirmed ?? false;
+  const confirmed = true;
 
   const config: FundingConfig = state.data.fundingConfig ?? {
     bankName: "OPay",

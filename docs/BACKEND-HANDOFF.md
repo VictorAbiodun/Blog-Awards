@@ -61,8 +61,9 @@ to the person, so make it plain and helpful. Codes the screens react to are in t
 | Method | Screens | What it must do |
 | --- | --- | --- |
 | `getSession()` | every page (header, route guard) | Return `signedIn` with the `User` (including `role`, `emailConfirmed`, `status`), or `signedOut`, `expired` (had a session that ended) or `unavailable` (account disabled or deleted). Supabase: `auth.getUser()` + the `profiles` row (+ role). |
-| `register({displayName,email,password})` | Register | Create the account, send the confirmation email, **do not sign in**. Return `{ email }`. Supabase: `auth.signUp` with `options.data.display_name` (migration 1 turns that into the profile). Email confirmation is already required in `supabase/config.toml`. |
+| `register({displayName,email,password})` | Register | Create the account, send the confirmation email, **do not sign in**. Return `{ email }`. Supabase: `auth.signUp` with `options.data.display_name` (migration 1 turns that into the profile). Email confirmation is already required in `supabase/config.toml`. Throw `email_delivery` when GoTrue cannot send the confirmation mail (SMTP). |
 | `login({email,password})` | Log in | Return the `User`. Throw `invalid_credentials` (same message for wrong email or password), `email_not_confirmed`, `account_unavailable`. Supabase: `auth.signInWithPassword`, then check `profiles.account_status`. |
+| `loginWithGoogle({next})` | Log in, Register | Start Google OAuth and redirect through `/auth/callback` to `/continue`. Supabase: `auth.signInWithOAuth({ provider: "google" })`. Enable the Google provider in the dashboard. |
 | `logout()` | Log out | End the session. |
 | `requestPasswordReset(email)` | Forgot password | Send the reset email. **Always succeed**, so the answer never reveals whether an account exists. Supabase: `auth.resetPasswordForEmail` with a redirect to `/reset-password`. |
 | `completePasswordReset({newPassword})` | Reset password | The reset link signs the person in to a recovery session; set the new password. Supabase: `auth.updateUser({ password })`. |
@@ -158,6 +159,7 @@ Use Paystack's current official documentation for exact endpoints and fields. Th
 | `invalid_credentials` | Log in shows the error. |
 | `email_not_confirmed` | Log in, wallet and vote panel link to "Check your email". |
 | `email_taken` | Register shows the error. |
+| `email_delivery` | Register sends them to Check your email so they can resend, or they can continue with Google. |
 | `insufficient_credits` | Vote panel shows "Not enough credits" with Add credits. |
 | `voting_closed` | Vote panel switches to "Voting is closed". |
 | `account_unavailable` | Redirects to the account-unavailable page. |

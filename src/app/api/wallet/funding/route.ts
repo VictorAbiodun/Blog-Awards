@@ -63,10 +63,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
     }
 
-    if (!user.email_confirmed_at) {
-      return NextResponse.json({ error: "email_not_confirmed" }, { status: 403 });
-    }
-
     const body = await request.json();
     const amountNaira = Number(body.amountNaira);
 

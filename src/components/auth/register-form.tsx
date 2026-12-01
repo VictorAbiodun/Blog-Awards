@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, PasswordField } from "@/components/ui/field";
 import { Notice } from "@/components/ui/feedback";
+import { isDemoMode } from "@/lib/demo-mode";
 import { errorMessage } from "@/lib/error-message";
 import { fieldErrors } from "@/lib/form";
 import { registerSchema } from "@/lib/validation";
-import { api } from "@/services";
+import { api, ApiError } from "@/services";
 
 export function RegisterForm() {
   const router = useRouter();
@@ -33,12 +35,12 @@ export function RegisterForm() {
     setErrors({});
     setBusy(true);
     try {
-      const { email: confirmedEmail } = await api.register({
+      await api.register({
         displayName: parsed.data.displayName,
         email: parsed.data.email,
         password: parsed.data.password,
       });
-      router.push(`/check-email?email=${encodeURIComponent(confirmedEmail)}`);
+      router.replace("/dashboard");
     } catch (error) {
       setProblem(errorMessage(error));
       setBusy(false);
@@ -48,6 +50,12 @@ export function RegisterForm() {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       {problem ? <Notice>{problem}</Notice> : null}
+      {!isDemoMode ? (
+        <>
+          <GoogleButton />
+          <AuthDivider />
+        </>
+      ) : null}
       <Field label="Display name" autoComplete="nickname" placeholder="What should we call you?" value={displayName} onChange={(e) => setDisplayName(e.target.value)} error={errors.displayName} />
       <Field label="Email" type="email" autoComplete="email" inputMode="email" placeholder="name@email.com" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
       <PasswordField label="Password" autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="Use at least 8 characters." />

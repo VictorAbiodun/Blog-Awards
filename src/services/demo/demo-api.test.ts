@@ -32,10 +32,8 @@ describe("accounts", () => {
     await expectCode(demoApi.login({ email: DEMO_FAN.email, password: "nope" }), "invalid_credentials");
   });
 
-  it("blocks login until the email is confirmed", async () => {
+  it("allows login immediately after registration without email confirmation", async () => {
     await demoApi.register({ displayName: "A", email: "a@example.com", password: "password123" });
-    await expectCode(demoApi.login({ email: "a@example.com", password: "password123" }), "email_not_confirmed");
-    await demoApi.confirmEmailDemo?.("a@example.com");
     await expect(demoApi.login({ email: "a@example.com", password: "password123" })).resolves.toMatchObject({ email: "a@example.com" });
   });
 
@@ -58,6 +56,10 @@ describe("accounts", () => {
   it("never returns the password to the interface", async () => {
     const user = await loginFan();
     expect(user).not.toHaveProperty("password");
+  });
+
+  it("does not offer Google sign-in in demo mode", async () => {
+    await expectCode(demoApi.loginWithGoogle(), "backend_not_connected");
   });
 });
 

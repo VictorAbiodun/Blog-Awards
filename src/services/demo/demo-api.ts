@@ -72,9 +72,7 @@ function requireUser(state: DemoState): DemoUserRecord {
 }
 
 function requireConfirmed(state: DemoState): DemoUserRecord {
-  const user = requireUser(state);
-  if (!user.emailConfirmed) throw new ApiError("email_not_confirmed", "Confirm your email before funding your wallet or voting.");
-  return user;
+  return requireUser(state);
 }
 
 function requireAdmin(state: DemoState): DemoUserRecord {
@@ -140,7 +138,7 @@ export const demoApi: BlogAwardApi = {
         password,
         displayName: displayName.trim(),
         role: "fan",
-        emailConfirmed: false,
+        emailConfirmed: true,
         status: "active",
         createdAt: nowIso(),
       });
@@ -156,12 +154,17 @@ export const demoApi: BlogAwardApi = {
         throw new ApiError("invalid_credentials", "Wrong email or password. Check both and try again.");
       }
       if (record.status === "disabled") throw new ApiError("account_unavailable", "This account is disabled or has been deleted.");
-      if (!record.emailConfirmed) {
-        throw new ApiError("email_not_confirmed", "Confirm your email first. We sent you a link when you signed up.");
-      }
       state.session = { userId: record.id, expiresAt: Date.now() + SESSION_HOURS * 3_600_000 };
       return publicUser(record);
     });
+  },
+
+  async loginWithGoogle() {
+    await wait();
+    throw new ApiError(
+      "backend_not_connected",
+      "Google sign-in is not available in demo mode. Use the demo logins on this page.",
+    );
   },
 
   async logout() {

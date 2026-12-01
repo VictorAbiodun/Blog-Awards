@@ -15,10 +15,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
     }
 
-    if (!user.email_confirmed_at) {
-      return NextResponse.json({ error: "email_not_confirmed" }, { status: 403 });
-    }
-
     const { amountKobo } = await request.json();
     if (!amountKobo || typeof amountKobo !== "number" || amountKobo <= 0) {
       return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
