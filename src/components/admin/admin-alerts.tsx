@@ -103,7 +103,7 @@ export function AdminAlerts() {
 
     async function checkPendingPayments() {
       try {
-        const overview = await api.adminFundingOverview();
+        const overview = await api.getAdminFundingOverview();
         if (!active) return;
 
         const current = overview.pendingVerificationCount;
