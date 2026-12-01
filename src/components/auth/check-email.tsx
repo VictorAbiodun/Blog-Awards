@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { isDemoMode } from "@/lib/demo-mode";
@@ -54,12 +53,6 @@ export function CheckEmail() {
         {busy ? "Sending\u2026" : "Resend email"}
       </Button>
       <p className="text-base leading-[1.4] text-muted">Did not get it? Check your spam folder, then resend.</p>
-      {!isDemoMode ? (
-        <>
-          <AuthDivider />
-          <GoogleButton />
-        </>
-      ) : null}
       {isDemoMode ? (
         <Button
           tone="ground"
