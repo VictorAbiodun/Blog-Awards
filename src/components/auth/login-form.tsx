@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Field, PasswordField } from "@/components/ui/field";
 import { Notice } from "@/components/ui/feedback";
@@ -61,12 +60,6 @@ export function LoginForm() {
         <Notice tone="error">
           {params.get("error")}
         </Notice>
-      ) : null}
-      {!isDemoMode ? (
-        <>
-          <GoogleButton next={params.get("next")} />
-          <AuthDivider />
-        </>
       ) : null}
       {problem ? (
         <Notice>
