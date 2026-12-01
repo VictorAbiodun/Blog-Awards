@@ -101,7 +101,7 @@ export function NomineesBrowser() {
               const tone = cardTones[index % cardTones.length];
               const category = state.data.categories.find((c) => c.id === artist.categoryIds[0])?.name ?? "";
               return (
-                <li key={artist.id} className={`flex items-center gap-3.5 p-3.5 text-on-color md:flex-col md:items-stretch md:gap-2.5 md:p-[22px] ${tone.panel}`}>
+                <li key={artist.id} className={`flex flex-col items-stretch gap-3 p-4 text-on-color md:gap-3.5 md:p-[22px] ${tone.panel}`}>
                   {artist.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- responsive CDN-hosted nominee photo
                     <img
@@ -109,26 +109,25 @@ export function NomineesBrowser() {
                       alt={artist.name}
                       loading="lazy"
                       decoding="async"
-                      className="size-14 shrink-0 rounded-full object-cover shadow-sm ring-1 ring-black/10 md:size-[72px]"
+                      className="aspect-[4/3] w-full shrink-0 rounded-sm object-cover shadow-sm ring-1 ring-black/10"
                     />
                   ) : (
                     <span
                       aria-hidden="true"
-                      className={`flex size-14 shrink-0 items-center justify-center bg-on-color font-display text-[28px] leading-none md:size-[72px] md:text-4xl ${tone.initials}`}
+                      className={`flex aspect-[4/3] w-full shrink-0 items-center justify-center rounded-sm bg-on-color font-display text-5xl leading-none md:text-6xl ${tone.initials}`}
                     >
                       {initials(artist.name)}
                     </span>
                   )}
-                  <div className="min-w-0 flex-1 md:mt-[70px]">
+                  <div className="min-w-0 flex-1">
                     <h2 className="text-xl font-bold leading-[1.2] md:text-2xl">{artist.name}</h2>
                     <p className="text-base leading-[1.25] md:text-[19px]">{category}</p>
                     {state.data.season.showVoteCounts ? (
                       <p className="text-base font-semibold leading-[1.25] md:text-[19px]">{formatNumber(artist.votes)} votes</p>
                     ) : null}
                   </div>
-                  <LinkButton href={`/nominees/${artist.slug}`} tone="black" size="sm" className="shrink-0 md:w-full md:py-3.5 md:text-[19px]" aria-label={`View and vote for ${artist.name}`}>
-                    <span className="md:hidden">Vote</span>
-                    <span className="hidden md:inline">View and vote</span>
+                  <LinkButton href={`/nominees/${artist.slug}`} tone="black" size="sm" className="w-full py-3.5 text-[19px]" aria-label={`View and vote for ${artist.name}`}>
+                    View and vote
                   </LinkButton>
                 </li>
               );

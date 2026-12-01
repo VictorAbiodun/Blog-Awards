@@ -57,3 +57,4 @@ export async function GET(request: NextRequest) {
   // parse tokens from hash/params or prompt the user.
   return NextResponse.redirect(new URL(next, requestUrl.origin));
 }
+

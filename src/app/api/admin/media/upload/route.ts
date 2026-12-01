@@ -7,7 +7,6 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/png",
   "image/webp",
   "image/gif",
-  "image/svg+xml",
 ]);
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -28,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       return NextResponse.json(
-        { error: "Invalid file format. Allowed formats are JPEG, PNG, WebP, GIF, and SVG." },
+        { error: "Invalid file format. Allowed formats are JPEG, PNG, WebP, and GIF." },
         { status: 400 },
       );
     }
