@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { AdminAlerts } from "@/components/admin/admin-alerts";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { PasswordField } from "@/components/ui/field";
@@ -261,6 +262,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </div>
 
       <main id="main" className="min-w-0 flex-1 px-5 pb-24 pt-6 md:px-10 md:pb-24 md:pt-8">
+        <AdminAlerts />
         {children}
       </main>
 

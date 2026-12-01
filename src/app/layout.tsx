@@ -11,6 +11,11 @@ import { SessionProvider } from "@/hooks/session";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Blog Award",
+  },
   title: {
     default: "Blog Award 2.0 | Celebrating Nigeria's Next Big Musical Talents",
     template: "%s | Blog Award 2.0",
