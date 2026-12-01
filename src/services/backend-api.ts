@@ -535,11 +535,12 @@ export const backendApi: BlogAwardApi = {
     };
   },
 
-  async castVotes({ artistSlug, votes }): Promise<VoteReceipt> {
+  async castVotes({ artistSlug, votes, categoryId }): Promise<VoteReceipt> {
     const supabase = client();
     const { data, error } = await supabase.rpc("cast_votes", {
       p_artist_slug: artistSlug,
       p_votes: votes,
+      p_category_id: categoryId ?? null,
     });
 
     if (error) {

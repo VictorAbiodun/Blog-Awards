@@ -13,7 +13,7 @@ import { VOTE_COUNT_CHOICES } from "@/lib/constants";
 import { errorMessage } from "@/lib/error-message";
 import { formatNumber } from "@/lib/format";
 import { api, ApiError } from "@/services";
-import type { Artist, Season } from "@/types/domain";
+import type { Artist, Category, Season } from "@/types/domain";
 
 function Line({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
   return (
@@ -28,7 +28,19 @@ function Line({ label, value, muted = false }: { label: string; value: string; m
  * Everything a fan sees where they cast votes: log in, confirm email, voting
  * closed, choosing votes, not enough credits, the confirm dialog and errors.
  */
-export function VotePanel({ artist, categoryName, season, onSeasonChange }: { artist: Artist; categoryName: string; season: Season; onSeasonChange: () => void }) {
+export function VotePanel({
+  artist,
+  categoryName,
+  categories,
+  season,
+  onSeasonChange,
+}: {
+  artist: Artist;
+  categoryName: string;
+  categories?: Category[];
+  season: Season;
+  onSeasonChange: () => void;
+}) {
   const { session, refresh } = useSession();
   const router = useRouter();
   const next = encodeURIComponent(`/nominees/${artist.slug}`);
@@ -96,24 +108,38 @@ export function VotePanel({ artist, categoryName, season, onSeasonChange }: { ar
     );
   }
 
-  return <CastPanel artist={artist} categoryName={categoryName} onSeasonChange={onSeasonChange} onSignedOut={refresh} onDone={(id) => router.push(`/receipts/${id}`)} />;
+  return (
+    <CastPanel
+      artist={artist}
+      categoryName={categoryName}
+      categories={categories}
+      onSeasonChange={onSeasonChange}
+      onSignedOut={refresh}
+      onDone={(id) => router.push(`/receipts/${id}`)}
+    />
+  );
 }
 
 function CastPanel({
   artist,
   categoryName,
+  categories,
   onSeasonChange,
   onSignedOut,
   onDone,
 }: {
   artist: Artist;
   categoryName: string;
+  categories?: Category[];
   onSeasonChange: () => void;
   onSignedOut: () => void;
   onDone: (receiptId: string) => void;
 }) {
   const loadWallet = useCallback(() => api.getWallet(), []);
   const { state, reload, refresh } = useAsync(loadWallet);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(
+    () => categories?.find((c) => c.status === "open")?.id ?? categories?.[0]?.id,
+  );
   const [mode, setMode] = useState<"preset" | "custom">("preset");
   const [votes, setVotes] = useState<number>(3);
   const [customText, setCustomText] = useState<string>("");
@@ -166,10 +192,14 @@ function CastPanel({
     }
   }
 
+  const selectedCategory = categories?.find((c) => c.id === selectedCategoryId) ?? categories?.[0];
+  const activeCategoryName = selectedCategory?.name ?? categoryName;
+  const categoryClosed = selectedCategory ? selectedCategory.status !== "open" : false;
+
   const hasInvalidCustom = mode === "custom" && customError !== null;
   const effectiveVotes = hasInvalidCustom ? 0 : votes;
   const pointsCost = effectiveVotes; // 1 vote = 1 point
-  const enough = balance >= pointsCost && effectiveVotes > 0;
+  const enough = balance >= pointsCost && effectiveVotes > 0 && !categoryClosed;
   const maxAffordableVotes = Math.min(100, Math.max(0, balance));
   const affordablePreset = [...VOTE_COUNT_CHOICES].reverse().find((n) => n <= balance);
 
@@ -198,7 +228,11 @@ function CastPanel({
     setBusy(true);
     setProblem(null);
     try {
-      const receipt = await api.castVotes({ artistSlug: artist.slug, votes: effectiveVotes });
+      const receipt = await api.castVotes(
+        selectedCategory
+          ? { artistSlug: artist.slug, votes: effectiveVotes, categoryId: selectedCategory.id }
+          : { artistSlug: artist.slug, votes: effectiveVotes },
+      );
       setConfirming(false);
       onDone(receipt.id);
     } catch (error) {
@@ -222,6 +256,28 @@ function CastPanel({
   return (
     <div id="vote" className="scroll-mt-6 flex flex-col gap-5 bg-elevated p-5 md:p-7">
       <h2 className="text-[28px] font-bold leading-[1.1] md:text-[32px]">Cast your votes</h2>
+
+      {categories && categories.length > 1 ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-base font-semibold text-muted md:text-lg">Choose category</p>
+          <div role="group" aria-label="Choose category" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {categories.map((cat) => (
+              <ChoiceTile
+                key={cat.id}
+                selected={selectedCategory?.id === cat.id}
+                onClick={() => setSelectedCategoryId(cat.id)}
+                sub={cat.status === "open" ? "Open" : "Closed"}
+              >
+                {cat.name}
+              </ChoiceTile>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {categoryClosed ? (
+        <Notice>Voting for {activeCategoryName} has closed. Choose another category above if available.</Notice>
+      ) : null}
 
       <div role="group" aria-label="Number of votes" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {VOTE_COUNT_CHOICES.map((n) => (

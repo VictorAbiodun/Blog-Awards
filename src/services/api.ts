@@ -141,7 +141,7 @@ export interface BlogAwardApi {
   /** Demo only: stands in for finishing the provider checkout. */
   completeDemoTopUp?(reference: string, outcome: "success" | "failure"): Promise<Payment>;
   getPaymentStatus(reference: string): Promise<Payment>;
-  castVotes(input: { artistSlug: string; votes: number }): Promise<VoteReceipt>;
+  castVotes(input: { artistSlug: string; votes: number; categoryId?: string }): Promise<VoteReceipt>;
   getReceipt(id: string): Promise<VoteReceipt>;
 
   // ---- Administrator ------------------------------------------------------

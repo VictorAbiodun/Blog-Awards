@@ -438,7 +438,7 @@ export const demoApi: BlogAwardApi = {
     return payment;
   },
 
-  async castVotes({ artistSlug, votes }): Promise<VoteReceipt> {
+  async castVotes({ artistSlug, votes, categoryId }): Promise<VoteReceipt> {
     await wait();
     return mutate((state) => {
       const user = requireConfirmed(state);
@@ -446,7 +446,9 @@ export const demoApi: BlogAwardApi = {
       if (!Number.isInteger(votes) || votes < 1 || votes > 100) throw new ApiError("validation", "Choose between 1 and 100 votes.");
       const artist = state.artists.find((a) => a.slug === artistSlug && a.status === "published");
       if (!artist) throw new ApiError("not_found", "We could not find that artist.");
-      const category = state.categories.find((c) => artist.categoryIds.includes(c.id) && c.status === "open");
+      const category = categoryId
+        ? state.categories.find((c) => c.id === categoryId && artist.categoryIds.includes(c.id) && c.status === "open")
+        : state.categories.find((c) => artist.categoryIds.includes(c.id) && c.status === "open");
       if (!category) throw new ApiError("voting_closed", "Voting for this artist's category has closed.");
 
       const total = votes * state.season.votePriceKobo;

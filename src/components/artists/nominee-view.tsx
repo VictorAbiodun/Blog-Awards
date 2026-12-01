@@ -33,7 +33,8 @@ export function NomineeView({ slug }: { slug: string }) {
     );
   }
 
-  const categoryName = categories.find((c) => c.id === artist.categoryIds[0])?.name ?? "Nominee";
+  const nominatedCategories = categories.filter((c) => artist.categoryIds.includes(c.id));
+  const categoryName = nominatedCategories.map((c) => c.name).join(" · ") || "Nominee";
   const [first, ...rest] = artist.name.split(" ");
 
   return (
@@ -81,7 +82,13 @@ export function NomineeView({ slug }: { slug: string }) {
           {season.showVoteCounts ? (
             <p className="text-lg font-medium md:text-xl">Current votes: {formatNumber(artist.votes)} (shown under the season&rsquo;s publication rules)</p>
           ) : null}
-          <VotePanel artist={artist} categoryName={categoryName} season={season} onSeasonChange={refresh} />
+          <VotePanel
+            artist={artist}
+            categoryName={categoryName}
+            categories={nominatedCategories}
+            season={season}
+            onSeasonChange={refresh}
+          />
         </div>
       </div>
     </div>
