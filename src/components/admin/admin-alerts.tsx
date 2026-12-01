@@ -106,7 +106,7 @@ export function AdminAlerts() {
         const overview = await api.getAdminFundingOverview();
         if (!active) return;
 
-        const current = overview.pendingVerificationCount;
+        const current = overview.pendingCount;
         const previous = lastPendingCountRef.current;
         lastPendingCountRef.current = current;
 
