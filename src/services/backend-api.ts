@@ -378,21 +378,46 @@ export const backendApi: BlogAwardApi = {
 
   async getLeaderboard(): Promise<LeaderboardRow[]> {
     const supabase = client();
-    const { data, error } = await supabase
+    const { data, error } = await supabase.rpc("get_category_leaderboard");
+
+    if (!error) {
+      const rows = (data ?? []) as Array<{
+        artist_id: string;
+        artist_slug: string;
+        artist_name: string;
+        category_id: string;
+        category_name: string;
+        votes: number | string | null;
+      }>;
+      return rows.map((row) => ({
+        artistId: row.artist_id,
+        slug: row.artist_slug,
+        name: row.artist_name,
+        categoryId: row.category_id,
+        categoryName: row.category_name,
+        votes: Number(row.votes ?? 0),
+      }));
+    }
+
+    // A database that has not run migration 17 yet still has the old totals.
+    // Keep the page working (once per artist, first category) until it does.
+    console.warn("Per-category leaderboard unavailable, falling back to artist totals.", error.message);
+    const fallback = await supabase
       .from("artists")
-      .select("id, name, slug, votes, artist_categories(categories(name))")
+      .select("id, name, slug, votes, artist_categories(categories(id, name))")
       .eq("status", "published")
       .order("votes", { ascending: false });
 
-    if (error) throw new ApiError("unknown", error.message);
+    if (fallback.error) throw new ApiError("unknown", fallback.error.message);
 
-    return (data ?? []).map((a) => {
-      const categoryName = (a.artist_categories?.[0] as { categories?: { name?: string } } | undefined)?.categories?.name ?? "Nominee";
+    return (fallback.data ?? []).map((a) => {
+      const category = (a.artist_categories?.[0] as { categories?: { id?: string; name?: string } } | undefined)?.categories;
       return {
         artistId: a.id,
         slug: a.slug,
         name: a.name,
-        categoryName,
+        categoryId: category?.id ?? "",
+        categoryName: category?.name ?? "Nominee",
         votes: a.votes ?? 0,
       };
     });
@@ -400,19 +425,30 @@ export const backendApi: BlogAwardApi = {
 
   async listWinners(): Promise<Winner[]> {
     const supabase = client();
-    const { data, error } = await supabase
-      .from("winners")
-      .select("*, categories(name), artists(name, slug, votes)")
-      .not("published_at", "is", null);
+    const [{ data, error }, { data: standings, error: standingsError }] = await Promise.all([
+      supabase.from("winners").select("*, categories(name), artists(name, slug, votes)").not("published_at", "is", null),
+      supabase.rpc("get_category_leaderboard"),
+    ]);
 
     if (error) throw new ApiError("unknown", error.message);
+
+    // Show the tally for the category each winner actually won, not the
+    // artist's total across every category. Falls back when migration 17 is
+    // not applied yet.
+    const tally = new Map<string, number>();
+    if (!standingsError) {
+      for (const row of (standings ?? []) as Array<{ category_id: string; artist_id: string; votes: number | string | null }>) {
+        tally.set(`${row.category_id}:${row.artist_id}`, Number(row.votes ?? 0));
+      }
+    }
+
     return (data ?? []).map((w) => ({
       categoryId: w.category_id,
       categoryName: w.categories?.name ?? "Category",
       artistId: w.artist_id,
       artistSlug: w.artists?.slug ?? "nominee",
       artistName: w.artists?.name ?? "Nominee",
-      votes: w.artists?.votes ?? 0,
+      votes: tally.get(`${w.category_id}:${w.artist_id}`) ?? w.artists?.votes ?? 0,
       publishedAt: w.published_at,
     }));
   },

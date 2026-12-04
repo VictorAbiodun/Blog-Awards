@@ -174,4 +174,53 @@ This document tracks the comprehensive production audit of **Blog Award 2.0** ac
   - Updated `src/components/artists/nominee-view.tsx` BallotStub to display "1 Point (₦50)".
   - Updated Vitest unit tests in `src/components/artists/vote-panel.test.tsx` (all 81 unit tests passing).
 
+---
+
+## 22. Leaderboard per Category (2026-12-03)
+
+### Problem
+The public leaderboard read `artists.votes`, a single running total across every category, and labelled each row with only the artist's **first** category. A nominee in several categories appeared once, under one category, with every category's votes added together — "all the points shoved into one".
+
+### Fix
+- **Migration `supabase/migrations/20261203120000_leaderboard_by_category.sql`**: adds `public.get_category_leaderboard(p_season_id uuid default null)`. It returns one row per (category, published artist) for the current season, summing only that category's confirmed votes. It is `security definer` with an empty `search_path`, exposes no personal data, and keeps the `votes` RLS policy intact. Granted to `anon`, `authenticated`, `service_role`.
+- **`backend-api.getLeaderboard()`** calls the RPC and maps `categoryId`, `categoryName`, `votes`. If migration 17 has not been applied yet, it falls back to the old artist-total query (with a console warning) so a code deploy cannot take the page down.
+- **`LeaderboardRow`** now carries `categoryId`; the same artist can legitimately appear more than once (once per category).
+- **`/leaderboard`** groups rows into a section per category, ordered by the season's category order, each ranked by its own tally.
+- **Home leaderboard** stays a top-8 preview, now sorted by the largest single-category tally; rows still show which category each tally belongs to. The hero card picks the actual highest tally rather than the first row.
+- **Demo mode**: `DemoArtist.votesByCategory` keeps a tally per category; `castVotes`, `getLeaderboard`, `leaderFor`, `listAdminWinners` and `publishWinner` now use the category tally. Existing saved demo states without the map fall back to attributing their old total to the first category.
+- Added a regression test: an artist nominated in two categories gets two separate leaderboard rows with the correct points.
+
+### Verification
+`npm run check` passes (83 tests). `npm run build` compiles and generates all 59 pages.
+
+### Deployment note (important)
+**Migration 17 was applied to production on 2026-12-04** (project `hartwhgwlkjfxbtrwydb`, PostgreSQL 17.11) by connecting over the pooler and running only `20261203120000_leaderboard_by_category.sql` inside a transaction. Verified afterwards: function exists, `anon` has execute, it is callable through PostgREST with the publishable key (55 rows, 9 categories), and it returns the correct per-category split.
+
+Real production examples showing why the old read was wrong:
+- `TheNewCatfr` has 211 stored as `artists.votes`; the true split is 113 Breakthrough Artist, 98 Best Male, 0 in Artist of the Year.
+- `Voleskey` has 187 stored; the true split is 179 Best Cover Artist, 7 Best Male, 1 Artist of the Year.
+
+The *code* still needs a deploy before users see this: production currently runs the previous build, which reads `artists.votes`. Committing and pushing the section 22 + 23 changes is the remaining step.
+
+Do not run `supabase db push` blindly if other migrations are unapplied; review first.
+
+### Winner selection (fixed 2026-12-04)
+- **`src/app/api/admin/winners/route.ts`** now ranks nominees by the tally for the category being published, using `get_category_leaderboard(p_season_id => current season)`, not `artists.votes`. The returned/audited vote count is the category tally.
+- **`backend-api.listWinners()`** and the admin winners `GET` route now attach each winner's category tally to the displayed votes, falling back to the all-category total only when migration 17 is absent.
+- Already-published winners are **not** recalculated retroactively. Checked on 2026-12-04: the production `winners` table is **empty**, so there is nothing to re-publish. If a category is published later, it uses the new category tally.
+
+### Known follow-ups (not changed here, production-sensitive)
+- **Nominee cards and the nominee page** still show `artists.votes` (the all-category total) for artists in more than one category.
+- The 2 lint warnings in `src/components/auth/register-form.tsx` (unused `isDemoMode`, `ApiError`) are pre-existing and left untouched.
+
+---
+
+## 23. Next.js security upgrade (2026-12-04)
+
+- Upgraded Next.js **16.4.3 → 16.5.0** (plus `eslint-config-next`) on branch `chore/next-16.5.0-security` in a separate worktree, because the installed version was covered by a published security advisory.
+- Set `experimental.agentUpgrade: "security"` in `next.config.ts`; no other config changed.
+- Verified in the worktree: `next --version` = 16.5.0, `npm run check` passes (82 tests at that branch point), `npm run build` succeeds.
+- The branch is **not merged into `main`** and does not include sections 22's uncommitted leaderboard/winner changes. Merge or cherry-pick it after committing them, then re-run `npm run check`.
+
+
 

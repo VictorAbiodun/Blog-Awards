@@ -25,7 +25,7 @@ import type {
 } from "@/types/domain";
 
 import { ApiError, type ArtistInput, type BlogAwardApi, type CategoryInput, type SeasonSettingsInput } from "../api";
-import type { DemoState, DemoUserRecord } from "./seed";
+import type { DemoArtist, DemoState, DemoUserRecord } from "./seed";
 import { mutate, newId, readState, resetDemoData } from "./store";
 
 /**
@@ -91,10 +91,6 @@ function audit(state: DemoState, action: string, reason?: string) {
   state.audit.unshift({ id: newId("au"), action, actor: "Admin", reason, createdAt: nowIso() });
 }
 
-function categoryName(state: DemoState, artist: Artist): string {
-  return state.categories.find((category) => category.id === artist.categoryIds[0])?.name ?? "Uncategorised";
-}
-
 function uniqueSlug(state: DemoState, name: string, ignoreId?: string): string {
   const base = slugify(name) || "artist";
   let slug = base;
@@ -103,10 +99,17 @@ function uniqueSlug(state: DemoState, name: string, ignoreId?: string): string {
   return slug;
 }
 
-function leaderFor(state: DemoState, categoryId: string): Artist | undefined {
+function votesInCategory(artist: DemoArtist, categoryId: string): number {
+  if (artist.votesByCategory) return artist.votesByCategory[categoryId] ?? 0;
+  // Older saved demo states had one running total. Keep it on the artist's
+  // first category rather than inventing a split.
+  return artist.categoryIds[0] === categoryId ? artist.votes : 0;
+}
+
+function leaderFor(state: DemoState, categoryId: string): DemoArtist | undefined {
   return state.artists
     .filter((artist) => artist.status === "published" && artist.categoryIds.includes(categoryId))
-    .sort((a, b) => b.votes - a.votes)[0];
+    .sort((a, b) => votesInCategory(b, categoryId) - votesInCategory(a, categoryId))[0];
 }
 
 function csvCell(value: string | number): string {
@@ -251,16 +254,30 @@ export const demoApi: BlogAwardApi = {
   async getLeaderboard(): Promise<LeaderboardRow[]> {
     await wait();
     const state = readState();
+    const categoryOrder = new Map(state.categories.map((category, index) => [category.id, index]));
+
     return state.artists
       .filter((artist) => artist.status === "published")
-      .sort((a, b) => b.votes - a.votes)
-      .map((artist) => ({
-        artistId: artist.id,
-        slug: artist.slug,
-        name: artist.name,
-        categoryName: categoryName(state, artist),
-        votes: artist.votes,
-      }));
+      .flatMap((artist) =>
+        artist.categoryIds.map((categoryId) => {
+          const category = state.categories.find((c) => c.id === categoryId);
+          return {
+            artistId: artist.id,
+            slug: artist.slug,
+            name: artist.name,
+            categoryId,
+            categoryName: category?.name ?? "Uncategorised",
+            votes: votesInCategory(artist, categoryId),
+          };
+        }),
+      )
+      .sort(
+        (a, b) =>
+          (categoryOrder.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER) -
+            (categoryOrder.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER) ||
+          b.votes - a.votes ||
+          a.name.localeCompare(b.name),
+      );
   },
 
   async listWinners() {
@@ -484,6 +501,10 @@ export const demoApi: BlogAwardApi = {
         createdAt: receipt.createdAt,
       });
       state.receipts.push(receipt);
+      const tally: Record<string, number> = {};
+      for (const categoryId of artist.categoryIds) tally[categoryId] = votesInCategory(artist, categoryId);
+      tally[category.id] = (tally[category.id] ?? 0) + votes;
+      artist.votesByCategory = tally;
       artist.votes += votes;
       return receipt;
     });
@@ -776,7 +797,7 @@ export const demoApi: BlogAwardApi = {
         categoryId: category.id,
         categoryName: category.name,
         artistName: published?.artistName ?? leader?.name ?? "No artists yet",
-        votes: published?.votes ?? leader?.votes ?? 0,
+        votes: published?.votes ?? (leader ? votesInCategory(leader, category.id) : 0),
         publishedAt: published?.publishedAt ?? null,
       };
     });
@@ -792,7 +813,7 @@ export const demoApi: BlogAwardApi = {
       const category = state.categories.find((c) => c.id === categoryId);
       const leader = leaderFor(state, categoryId);
       if (!category || !leader) throw new ApiError("not_found", "There is no artist to publish for that category.");
-      const winner: Winner = { categoryId, categoryName: category.name, artistName: leader.name, votes: leader.votes, publishedAt: nowIso() };
+      const winner: Winner = { categoryId, categoryName: category.name, artistName: leader.name, votes: votesInCategory(leader, categoryId), publishedAt: nowIso() };
       state.winners = [...state.winners.filter((w) => w.categoryId !== categoryId), winner];
       audit(state, `Published winner for ${category.name}: ${leader.name}`);
       return winner;

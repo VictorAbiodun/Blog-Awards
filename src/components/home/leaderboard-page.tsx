@@ -30,7 +30,7 @@ export function LeaderboardPage() {
         <p className="text-xl">No standings yet. They appear once nominees are published and voting starts.</p>
       ) : (
         <div className="md:max-w-[780px]">
-          <LeaderboardTable rows={rows} showVotes={season.showVoteCounts} />
+          <LeaderboardTable rows={rows} showVotes={season.showVoteCounts} grouped />
         </div>
       )}
 

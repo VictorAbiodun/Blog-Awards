@@ -368,7 +368,7 @@ function CastPanel({
       <Dialog open={confirming} onClose={() => setConfirming(false)} title="Confirm your vote">
         <div className="flex flex-col gap-2.5">
           <Line label="Artist" value={artist.name} />
-          <Line label="Category" value={categoryName} />
+          <Line label="Category" value={activeCategoryName} />
           <Line label="Votes to cast" value={`${effectiveVotes} ${effectiveVotes === 1 ? "vote" : "votes"}`} />
           <Line label="Points to deduct" value={`${pointsCost} ${pointsCost === 1 ? "Point" : "Points"}`} />
           <Line label="Balance after voting" value={`${formatNumber(balance - pointsCost)} ${balance - pointsCost === 1 ? "Point" : "Points"}`} />

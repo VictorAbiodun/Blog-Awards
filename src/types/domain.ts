@@ -165,7 +165,9 @@ export interface LeaderboardRow {
   artistId: string;
   slug: string;
   name: string;
+  categoryId: string;
   categoryName: string;
+  /** Confirmed votes for this artist in this category only. */
   votes: number;
 }
 

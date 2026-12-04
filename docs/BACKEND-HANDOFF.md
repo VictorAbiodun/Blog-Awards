@@ -80,8 +80,8 @@ to the person, so make it plain and helpful. Codes the screens react to are in t
 | `listCategories()` | browse, forms | All categories. |
 | `listArtists()` | home, browse | **Published artists only.** Draft artists must never reach the public (RLS). |
 | `getArtist(slug)` | nominee page | A published artist, or `null`. |
-| `getLeaderboard()` | home, leaderboard | Published artists ranked by votes. If `showVoteCounts` is false, either return `votes: 0` or hide totals server-side. |
-| `listWinners()` | leaderboard | Published winners only. |
+| `getLeaderboard()` | home, leaderboard | One row per **(category, published artist)** with the confirmed votes cast for that artist in that category only (RPC `get_category_leaderboard`). Category order comes from `categories.display_order`, then highest votes first. An artist nominated in several categories appears in each with its own tally. If `showVoteCounts` is false, either return `votes: 0` or hide totals server-side. |
+| `listWinners()` | leaderboard | Published winners only. Show the winner's votes for the category they won (RPC `get_category_leaderboard`), not their all-category total. |
 | `sendContactMessage(input)` | Contact | Store or email the message. Rate-limit it. |
 
 ### Signed-in fan

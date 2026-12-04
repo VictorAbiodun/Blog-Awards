@@ -139,6 +139,28 @@ describe("voting", () => {
     expect((await demoApi.listArtists()).every((artist) => artist.status === "published")).toBe(true);
     await expect(demoApi.getArtist("sample-artist-9")).resolves.toBeNull(); // a draft
   });
+
+  it("keeps a separate vote tally for each category an artist is nominated in", async () => {
+    await loginAdmin();
+    await demoApi.saveArtist({
+      name: "Twin Category",
+      bio: "Nominated in two categories.",
+      categoryIds: ["c-new", "c-afro"],
+      musicUrl: "",
+      socialUrl: "",
+      status: "published",
+    });
+    await demoApi.logout();
+    await loginFan();
+    await demoApi.castVotes({ artistSlug: "twin-category", votes: 3, categoryId: "c-new" });
+    await demoApi.castVotes({ artistSlug: "twin-category", votes: 2, categoryId: "c-afro" });
+
+    const rows = (await demoApi.getLeaderboard()).filter((row) => row.slug === "twin-category");
+    expect(rows.map((row) => [row.categoryName, row.votes]).sort()).toEqual([
+      ["Best Afrobeats Single", 2],
+      ["Best New Artist", 3],
+    ]);
+  });
 });
 
 describe("administrator rules", () => {

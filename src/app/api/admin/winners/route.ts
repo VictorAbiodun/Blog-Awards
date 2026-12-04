@@ -11,13 +11,22 @@ export async function GET() {
     }
 
     const admin = createSupabaseAdminClient();
-    const { data: winners, error } = await admin
-      .from("winners")
-      .select("*, categories(name), artists(name, slug, votes)")
-      .order("created_at", { ascending: false });
+    const [{ data: winners, error }, { data: standings, error: standingsError }] = await Promise.all([
+      admin.from("winners").select("*, categories(name), artists(name, slug, votes)").order("created_at", { ascending: false }),
+      admin.rpc("get_category_leaderboard"),
+    ]);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    // Migration 17 returns the tally for the category the winner actually won.
+    // Without it (or on an older row) fall back to the all-category total.
+    const tally = new Map<string, number>();
+    if (!standingsError) {
+      for (const row of (standings ?? []) as Array<{ category_id: string; artist_id: string; votes: number | string | null }>) {
+        tally.set(`${row.category_id}:${row.artist_id}`, Number(row.votes ?? 0));
+      }
     }
 
     const formatted = (winners ?? []).map((w) => ({
@@ -26,7 +35,7 @@ export async function GET() {
       artistId: w.artist_id,
       artistSlug: w.artists?.slug ?? "nominee",
       artistName: w.artists?.name ?? "Nominee",
-      votes: w.artists?.votes ?? 0,
+      votes: tally.get(`${w.category_id}:${w.artist_id}`) ?? w.artists?.votes ?? 0,
       publishedAt: w.published_at,
     }));
 
@@ -72,15 +81,48 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Category not found" }, { status: 404 });
     }
 
-    // 3. Find top voted artist in that category
-    const { data: topArtist } = await admin
-      .from("artists")
-      .select("id, name, slug, votes, artist_categories!inner(category_id)")
-      .eq("artist_categories.category_id", categoryId)
-      .eq("status", "published")
-      .order("votes", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // 3. Find the top-voted published artist in that category. Only votes cast
+    // in this category count: an artist's all-category total can be higher than
+    // the person who actually leads this category.
+    let topArtist: { id: string; name: string; slug: string } | null = null;
+    let categoryVotes = 0;
+
+    const { data: standings, error: standingsError } = await admin.rpc("get_category_leaderboard", {
+      p_season_id: season.id,
+    });
+
+    if (!standingsError) {
+      // The function orders each category by votes descending, so the first
+      // matching row is the leader.
+      const top = ((standings ?? []) as Array<{
+        category_id: string;
+        artist_id: string;
+        artist_name: string;
+        artist_slug: string;
+        votes: number | string | null;
+      }>).find((row) => row.category_id === categoryId);
+
+      if (top) {
+        topArtist = { id: top.artist_id, name: top.artist_name, slug: top.artist_slug };
+        categoryVotes = Number(top.votes ?? 0);
+      }
+    } else {
+      // Database has not run migration 17 yet: keep the old behaviour rather
+      // than refusing to publish winners.
+      const { data: legacyTop } = await admin
+        .from("artists")
+        .select("id, name, slug, votes, artist_categories!inner(category_id)")
+        .eq("artist_categories.category_id", categoryId)
+        .eq("status", "published")
+        .order("votes", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (legacyTop) {
+        topArtist = { id: legacyTop.id, name: legacyTop.name, slug: legacyTop.slug };
+        categoryVotes = legacyTop.votes ?? 0;
+      }
+    }
 
     if (!topArtist) {
       return NextResponse.json(
@@ -113,7 +155,7 @@ export async function POST(request: Request) {
       action: "publish_winner",
       entity_type: "winner",
       entity_id: winner.id,
-      details: { categoryId, artistId: topArtist.id, artistName: topArtist.name },
+      details: { categoryId, artistId: topArtist.id, artistName: topArtist.name, votes: categoryVotes },
     });
 
     return NextResponse.json({
@@ -122,7 +164,7 @@ export async function POST(request: Request) {
       artistId: topArtist.id,
       artistSlug: topArtist.slug,
       artistName: topArtist.name,
-      votes: topArtist.votes,
+      votes: categoryVotes,
       publishedAt: now,
     });
   } catch (err) {

@@ -25,11 +25,18 @@ export interface DemoUserRecord {
   password: string;
 }
 
+/**
+ * Demo-only extension of Artist. Votes are kept per category so the demo
+ * leaderboard matches the real one, where a nominee can appear in several
+ * categories with a different tally in each.
+ */
+export type DemoArtist = Artist & { votesByCategory?: Record<string, number> };
+
 export interface DemoState {
   version: 1;
   users: DemoUserRecord[];
   session: { userId: string; expiresAt: number } | null;
-  artists: Artist[];
+  artists: DemoArtist[];
   categories: Category[];
   season: Season;
   ledger: LedgerEntry[];
@@ -68,8 +75,8 @@ const sampleArtists: Array<[string, string, number]> = [
   ["Sample Artist 8", "c-afro", 610],
 ];
 
-const artists: Artist[] = [
-  ...sampleArtists.map(([name, categoryId, votes], index): Artist => ({
+const artists: DemoArtist[] = [
+  ...sampleArtists.map(([name, categoryId, votes], index): DemoArtist => ({
     id: `a-${index + 1}`,
     slug: `sample-artist-${index + 1}`,
     name,
@@ -79,8 +86,9 @@ const artists: Artist[] = [
     socialUrl: "https://example.com/social",
     status: "published",
     votes,
+    votesByCategory: { [categoryId]: votes },
   })),
-  ...[9, 10].map((n): Artist => ({
+  ...[9, 10].map((n): DemoArtist => ({
     id: `a-${n}`,
     slug: `sample-artist-${n}`,
     name: `Sample Artist ${n}`,
@@ -90,6 +98,7 @@ const artists: Artist[] = [
     socialUrl: "",
     status: "draft",
     votes: 0,
+    votesByCategory: { "c-new": 0 },
   })),
 ];
 
