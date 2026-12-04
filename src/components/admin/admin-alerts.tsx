@@ -71,12 +71,11 @@ export function AdminAlerts() {
         .catch(() => {});
     }
 
-    // Check notification support & permission
-    if ("Notification" in window) {
-      setNotifPermission(Notification.permission);
-    } else {
-      setNotifPermission("unsupported");
-    }
+    // Check notification support & permission. Defer the state write so the
+    // effect does not trigger a cascading render before hydration finishes.
+    const permission: NotificationPermission | "unsupported" =
+      "Notification" in window ? Notification.permission : "unsupported";
+    queueMicrotask(() => setNotifPermission(permission));
 
     // Detect iOS Safari not yet added to Home Screen
     const ua = window.navigator.userAgent;
@@ -85,7 +84,7 @@ export function AdminAlerts() {
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
     if (isIos && !isStandalone) {
-      setIsIosInstallable(true);
+      queueMicrotask(() => setIsIosInstallable(true));
     }
 
     const onBeforeInstall = (e: Event) => {
