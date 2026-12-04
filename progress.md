@@ -200,7 +200,7 @@ Real production examples showing why the old read was wrong:
 - `TheNewCatfr` has 211 stored as `artists.votes`; the true split is 113 Breakthrough Artist, 98 Best Male, 0 in Artist of the Year.
 - `Voleskey` has 187 stored; the true split is 179 Best Cover Artist, 7 Best Male, 1 Artist of the Year.
 
-The *code* still needs a deploy before users see this: production currently runs the previous build, which reads `artists.votes`. Committing and pushing the section 22 + 23 changes is the remaining step.
+The *code* was deployed on 2026-12-04 (commit `785e0b8`, merged with the Next.js upgrade in `56c54a3`) and the live site is confirmed to be serving the new build: the `/leaderboard` client chunk contains `get_category_leaderboard`.
 
 Do not run `supabase db push` blindly if other migrations are unapplied; review first.
 
@@ -220,7 +220,8 @@ Do not run `supabase db push` blindly if other migrations are unapplied; review 
 - Upgraded Next.js **16.4.3 → 16.5.0** (plus `eslint-config-next`) on branch `chore/next-16.5.0-security` in a separate worktree, because the installed version was covered by a published security advisory.
 - Set `experimental.agentUpgrade: "security"` in `next.config.ts`; no other config changed.
 - Verified in the worktree: `next --version` = 16.5.0, `npm run check` passes (82 tests at that branch point), `npm run build` succeeds.
-- The branch is **not merged into `main`** and does not include sections 22's uncommitted leaderboard/winner changes. Merge or cherry-pick it after committing them, then re-run `npm run check`.
+- **Merged into `main` on 2026-12-04** (merge commit `56c54a3`), then re-verified after `npm install`: `next --version` = 16.5.0, `npm run check` passes (83 tests), `npm run build` succeeds. Pushed to `origin/main` and deployed by Vercel.
+- The recurring build-time `SecurityFatalError` about the Next.js upgrade advisory **no longer appears** on 16.5.0; the build now succeeds on the first run.
 
 
 
