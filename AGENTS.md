@@ -112,3 +112,11 @@ Run these commands before finishing any task:
 - Components reading search parameters, headers, or route path dynamic data must be wrapped in `<Suspense>`.
 - Client components require the `"use client"` directive at the very top.
 - Server-only code must import `"server-only"`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

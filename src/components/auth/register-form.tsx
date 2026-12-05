@@ -11,6 +11,7 @@ import { isDemoMode } from "@/lib/demo-mode";
 import { errorMessage } from "@/lib/error-message";
 import { fieldErrors } from "@/lib/form";
 import { registerSchema } from "@/lib/validation";
+import { TERMS_EFFECTIVE_DATE, TERMS_VERSION } from "@/lib/terms";
 import { api, ApiError } from "@/services";
 
 export function RegisterForm() {
@@ -38,6 +39,7 @@ export function RegisterForm() {
         displayName: parsed.data.displayName,
         email: parsed.data.email,
         password: parsed.data.password,
+        termsVersion: TERMS_VERSION,
       });
       router.replace("/dashboard");
     } catch (error) {
@@ -59,11 +61,11 @@ export function RegisterForm() {
         label={
           <>
             I agree to the{" "}
-            <Link href="/terms" className="underline underline-offset-2">
+            <Link href="/terms" target="_blank" className="underline underline-offset-2">
               Terms
             </Link>{" "}
-            and the{" "}
-            <Link href="/privacy" className="underline underline-offset-2">
+            (version {TERMS_EFFECTIVE_DATE}) and the{" "}
+            <Link href="/privacy" target="_blank" className="underline underline-offset-2">
               Privacy policy
             </Link>
             .

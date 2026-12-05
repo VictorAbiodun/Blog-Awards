@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { TERMS_VERSION } from "@/lib/terms";
+
 import { ApiError } from "../api";
 import { demoApi, resetDemoData, setDemoLatency } from "./demo-api";
 import { DEMO_ADMIN, DEMO_FAN } from "./seed";
@@ -12,7 +14,7 @@ const loginFan = () => demoApi.login({ email: DEMO_FAN.email, password: DEMO_FAN
 const loginAdmin = () => demoApi.login({ email: DEMO_ADMIN.email, password: DEMO_ADMIN.password });
 
 async function newConfirmedFan(email = "new@example.com") {
-  await demoApi.register({ displayName: "New Fan", email, password: "password123" });
+  await demoApi.register({ displayName: "New Fan", email, password: "password123", termsVersion: TERMS_VERSION });
   await demoApi.confirmEmailDemo?.(email);
   await demoApi.login({ email, password: "password123" });
 }
@@ -33,12 +35,30 @@ describe("accounts", () => {
   });
 
   it("allows login immediately after registration without email confirmation", async () => {
-    await demoApi.register({ displayName: "A", email: "a@example.com", password: "password123" });
+    await demoApi.register({ displayName: "A", email: "a@example.com", password: "password123", termsVersion: TERMS_VERSION });
     await expect(demoApi.login({ email: "a@example.com", password: "password123" })).resolves.toMatchObject({ email: "a@example.com" });
   });
 
+  it("records the Terms version accepted at registration", async () => {
+    await demoApi.register({ displayName: "T", email: "t@example.com", password: "password123", termsVersion: TERMS_VERSION });
+    const user = await demoApi.login({ email: "t@example.com", password: "password123" });
+    expect(user.termsAcceptedVersion).toBe(TERMS_VERSION);
+  });
+
+  it("records a later acceptance for an account that had not accepted the live Terms", async () => {
+    const before = await loginFan();
+    expect(before.termsAcceptedVersion).toBeNull();
+    await demoApi.acceptTerms(TERMS_VERSION);
+    const after = await demoApi.getSession();
+    expect(after.status === "signedIn" && after.user.termsAcceptedVersion).toBe(TERMS_VERSION);
+  });
+
+  it("refuses to accept Terms when nobody is signed in", async () => {
+    await expectCode(demoApi.acceptTerms(TERMS_VERSION), "not_signed_in");
+  });
+
   it("does not allow two accounts with the same email", async () => {
-    await expectCode(demoApi.register({ displayName: "Ada 2", email: "ADA@example.com", password: "password123" }), "email_taken");
+    await expectCode(demoApi.register({ displayName: "Ada 2", email: "ADA@example.com", password: "password123", termsVersion: TERMS_VERSION }), "email_taken");
   });
 
   it("sends a disabled account to the unavailable state", async () => {

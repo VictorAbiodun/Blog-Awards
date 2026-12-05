@@ -12,6 +12,7 @@ import { useAsync } from "@/hooks/use-async";
 import { VOTE_COUNT_CHOICES } from "@/lib/constants";
 import { errorMessage } from "@/lib/error-message";
 import { formatNumber } from "@/lib/format";
+import { needsTermsAcceptance } from "@/lib/terms";
 import { api, ApiError } from "@/services";
 import type { Artist, Category, Season } from "@/types/domain";
 
@@ -93,6 +94,22 @@ export function VotePanel({
         }
       >
         Voting for the {season.name} has ended. You can still browse the nominees and see the leaderboard.
+      </StatusPanel>
+    );
+  }
+
+  if (session.status === "signedIn" && needsTermsAcceptance(session.user)) {
+    return (
+      <StatusPanel
+        tone="gold"
+        headline="One thing first."
+        actions={
+          <LinkButton href={`/accept-terms?next=${next}`} size="lg" full>
+            Read and accept the Terms
+          </LinkButton>
+        }
+      >
+        We have updated the Terms for the 2026 Season. Please accept them before you vote.
       </StatusPanel>
     );
   }

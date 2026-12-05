@@ -46,7 +46,7 @@ export function AuthSplit({
         <p className="hidden max-w-[460px] text-[22px] leading-[1.4] md:block">{sentence}</p>
       </section>
 
-      <section className="flex flex-1 flex-col justify-center px-5 py-8 md:w-1/2 md:px-28 md:py-16">
+      <section className="flex flex-1 flex-col justify-center px-5 py-8 md:w-1/2 md:px-12 md:py-16 lg:px-20 xl:px-28">
         <div className="mx-auto flex w-full max-w-[496px] flex-col gap-5 md:mx-0">
           <h1 className="text-[30px] font-semibold leading-[1.1] tracking-[-0.01em] md:text-[40px]">{title}</h1>
           <p className="text-lg leading-[1.4] text-muted md:hidden">{sentence}</p>

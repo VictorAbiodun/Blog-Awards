@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TERMS_VERSION } from "@/lib/terms";
 import { api } from "@/services";
 import type { Artist, Season, User } from "@/types/domain";
 
@@ -21,6 +22,7 @@ const mockUser: User = {
   emailConfirmed: true,
   status: "active",
   createdAt: "2026-01-01T00:00:00.000Z",
+  termsAcceptedVersion: TERMS_VERSION,
 };
 
 vi.mock("@/hooks/session", () => ({

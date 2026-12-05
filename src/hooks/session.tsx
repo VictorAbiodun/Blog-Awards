@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { isDemoMode } from "@/lib/demo-mode";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -14,8 +14,8 @@ interface SessionContextValue {
   session: SessionState;
   /** True right after the person chose to log out, so guards do not bounce them to the login page. */
   justSignedOut: boolean;
-  /** Re-read the session, for example after logging in or out. */
-  refresh: () => void;
+  /** Re-read the session and wait for the answer, for example after logging in or accepting the Terms. */
+  refresh: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -25,23 +25,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const [justSignedOut, setJustSignedOut] = useState(false);
+  // Reads can overlap: a slow answer that started before login must not
+  // overwrite a newer one. Only the most recent read is allowed to land.
+  const latestRead = useRef(0);
+
+  const settle = useCallback((id: number, value: Session) => {
+    if (id !== latestRead.current) return;
+    setSession(value);
+    if (value.status === "signedIn") setJustSignedOut(false);
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const id = ++latestRead.current;
     api.getSession().then(
-      (value) => {
-        if (cancelled) return;
-        setSession(value);
-        if (value.status === "signedIn") setJustSignedOut(false);
-      },
-      () => {
-        if (!cancelled) setSession({ status: "signedOut" });
-      },
+      (value) => settle(id, value),
+      () => settle(id, { status: "signedOut" }),
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [tick]);
+  }, [settle, tick]);
 
   useEffect(() => {
     const bump = () => setTick((value) => value + 1);
@@ -72,7 +72,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const refresh = useCallback(() => setTick((value) => value + 1), []);
+  const refresh = useCallback(async () => {
+    const id = ++latestRead.current;
+    try {
+      settle(id, await api.getSession());
+    } catch {
+      settle(id, { status: "signedOut" });
+    }
+  }, [settle]);
   const signOut = useCallback(async () => {
     setJustSignedOut(true);
     await api.logout();

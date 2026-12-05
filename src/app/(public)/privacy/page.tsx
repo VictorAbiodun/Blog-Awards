@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       sections={[
         {
           heading: "What we collect",
-          body: <p>A display name, your email address, whether your account is active, and your wallet, payment and voting records. We ask for nothing else, because nothing else is needed to vote.</p>,
+          body: <p>A display name, your email address, whether your account is active, the version of the Terms you accepted and when you accepted it, and your wallet, payment and voting records. We ask for nothing else, because nothing else is needed to vote.</p>,
         },
         { heading: "What we do not collect", body: <p>We do not store your password in readable form, and we never see or store your card details. The payment provider handles those.</p> },
         { heading: "Why", body: <p>To run your account, keep your wallet balance correct, record your votes, prevent abuse, and answer your questions.</p> },

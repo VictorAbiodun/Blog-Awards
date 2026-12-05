@@ -225,3 +225,50 @@ Do not run `supabase db push` blindly if other migrations are unapplied; review 
 
 
 
+
+---
+
+## 24. Terms, the 2026 awards announcement, and acceptance before entry (2026-12-04)
+
+### Why
+The awards announcement changes what a Winner receives: the form now depends on the support their fans show. That is a change to the bargain, so people must be shown it and accept it before they use an account, and the acceptance must be provable rather than a browser flag.
+
+### The document (`/terms`)
+- Rewritten as a full agreement at **version `2026-12-04`, effective 4 December 2026** (`src/lib/terms.ts`). It is drafted in the register a Nigerian commercial lawyer would use: numbered sections, defined words, operative clauses, and no promise of a particular award.
+- Opens with **"Important announcement: how awards work this Season"**, rendered from `src/components/legal/awards-announcement.tsx` so the Terms page and the acceptance screen can never drift apart. It keeps the owner's points: previous Seasons were funded and delivered by the organisers; from 2026 the form depends on fan support; three forms (physical glass award, official Winner's certificate, custom QR code award); every Winner gets something.
+- Section 8 is the operative award clause: 8.1 no particular form is promised; 8.2 the form is decided by confirmed Votes, verified engagement, the number of Winners, and operational matters; 8.3 when the Winner is told; 8.4 no cash alternative; 8.5 physical award delivery and risk; 8.6 certificates; 8.7 QR awards; 8.8 changes to the programme; 8.9 what an award does not include.
+- Other sections cover accounts and eligibility, voting credits and payments, voting rules, how Winners are determined (including ties), integrity and disqualification, refunds and chargebacks, liability (with rights under the FCCPA 2018 preserved), changes, closure, Nigerian law with Osun State courts, and general clauses.
+- `LegalPage` now takes an optional `version` and shows "Version … Effective …", and renders a contents list on long documents. Draft policies (Privacy) keep their draft notice.
+- The Terms draft notice was removed because this is now presented as the binding agreement. **A Nigerian-qualified lawyer should still review it before it is relied on in a dispute.**
+- Privacy now says the Terms version and acceptance date are collected.
+
+### The gate
+- `/accept-terms` (`src/components/auth/accept-terms-gate.tsx`) shows the announcement, links the full Terms, and requires a tick plus "Accept and continue". It also offers "Log out" so nobody is trapped.
+- Where the gate is enforced: after `login()` in `login-form.tsx`; in `/continue`, which is now a real page (it was an empty folder before, so Google sign-in used to 404); in `RequireAuth`, which covers every member and admin page; and in the vote panel on a nominee page, which shows “One thing first.” with a link to the gate, so voting cannot happen from a public page before acceptance.
+- Registration still has its own tick; `register({ …, termsVersion })` sends the version in the auth metadata so acceptance at sign-up is recorded server-side.
+- `User` gained `termsAcceptedVersion`; `backend-api` reads it from `profiles` in `getSession`, `login` and `updateProfile`. Demo mode mirrors it, and seeded demo accounts start unaccepted so the gate can be seen.
+
+### Database (migration 18, applied to production 2026-12-04)
+`supabase/migrations/20261204120000_terms_acceptance.sql`:
+- `profiles.terms_version text` and `profiles.terms_accepted_at timestamptz`. Neither is in the column-level update grant, so a fan cannot write them directly.
+- `handle_new_user()` now copies `terms_version` from the sign-up metadata and stamps `now()`.
+- `accept_terms(p_version text)` is `security definer` with an empty `search_path`. It takes the person from `auth.uid()`, stamps the time itself, updates the profile, and writes an `accept_terms` entry to the append-only audit log (one entry per version change, not per click).
+- Grants: execute to `authenticated` and `service_role` only. Supabase's default privileges had also granted `anon`; that was revoked explicitly after the first apply.
+
+Verified in production by running the migration in a transaction, then: an anonymous call is refused; a simulated signed-in fan acceptance sets the version, the server timestamp and one audit row; a simulated sign-up writes the accepted version onto the new profile; both simulations were rolled back, so no real account was changed.
+
+### Two bugs found while clicking through it (both fixed)
+- **Session bounce after login.** `refresh()` only bumped a counter, so the next page could render while the context still held the previous "signed out" answer and the guard sent the person back to `/login`. `refresh()` now returns a promise that resolves after the session is re-read, `login-form` awaits it before navigating, and overlapping reads are sequenced (a slow answer started before login can no longer overwrite a newer one).
+- **`/accept-terms` was unreadable at tablet widths.** It used `AuthSplit`, whose right column is `md:w-1/2` with `md:px-28`: at 768–900px that left a 160–180px form, so the announcement became one word per line. The gate is now a normal single column (`max-w-[720px]`, like the legal pages), and `AuthSplit` uses `md:px-12 lg:px-20 xl:px-28`, so login, register and the account pages are usable on tablets too. Checked at an 800px viewport: form 720px wide, no horizontal overflow.
+
+### Walkthrough (demo mode, `localhost:3100`)
+Login as `ada@example.com` → `/accept-terms?next=/dashboard`; submitting without the tick shows "Please tick the box…"; ticking and accepting lands on `/dashboard`, and `ada` is stored with `termsAcceptedVersion: 2026-12-04`. Direct navigation to `/wallet` goes to `/accept-terms?next=/wallet`, and so does the OAuth landing point `/continue?next=/wallet` (that route used to 404). After accepting, both open the page asked for. Registering a new account stores the accepted version and lands on `/login`; logging in as that account skips the gate.
+
+### Verification
+`npm run check` passes (89 tests, 9 files, 2 pre-existing lint warnings). `npm run build` succeeds and lists `/accept-terms` and `/continue`.
+
+### Open questions / follow-ups
+- Confirm the operator details to publish: legal/business name, postal address, and a support email. The document currently says "operated from Osun State, Nigeria" and sends people to `/contact`.
+- Decide whether the next version bump should also force re-acceptance for admins (it currently does, like everyone else).
+- `cast_votes` does not itself check acceptance. The gate is enforced in the interface and the record is server-side, but a determined signed-in user could call the RPC directly. Add an acceptance check inside the vote RPC if that matters.
+- Acceptance writes one audit row per version change, not one per click. If an auditor wants every click, that is a one-line change in `accept_terms`.

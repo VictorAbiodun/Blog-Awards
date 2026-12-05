@@ -128,7 +128,7 @@ export const demoApi: BlogAwardApi = {
     return sessionOf(readState());
   },
 
-  async register({ displayName, email, password }) {
+  async register({ displayName, email, password, termsVersion }) {
     await wait();
     return mutate((state) => {
       const normalised = email.trim().toLowerCase();
@@ -144,6 +144,7 @@ export const demoApi: BlogAwardApi = {
         emailConfirmed: true,
         status: "active",
         createdAt: nowIso(),
+        termsAcceptedVersion: termsVersion,
       });
       return { email: normalised };
     });
@@ -168,6 +169,16 @@ export const demoApi: BlogAwardApi = {
       "backend_not_connected",
       "Google sign-in is not available in demo mode. Use the demo logins on this page.",
     );
+  },
+
+  async acceptTerms(version) {
+    await wait();
+    mutate((state) => {
+      if (!state.session) throw new ApiError("not_signed_in", "You must be signed in to accept the Terms.");
+      const record = state.users.find((user) => user.id === state.session!.userId);
+      if (!record) throw new ApiError("not_signed_in", "You must be signed in to accept the Terms.");
+      record.termsAcceptedVersion = version;
+    });
   },
 
   async logout() {

@@ -12,6 +12,7 @@ import { isDemoMode } from "@/lib/demo-mode";
 import { errorMessage } from "@/lib/error-message";
 import { fieldErrors, safeNext } from "@/lib/form";
 import { loginSchema } from "@/lib/validation";
+import { needsTermsAcceptance } from "@/lib/terms";
 import { api, ApiError } from "@/services";
 import { DEMO_ADMIN, DEMO_FAN } from "@/services/demo/seed";
 
@@ -37,12 +38,18 @@ export function LoginForm() {
     setBusy(true);
     try {
       const user = await api.login(parsed.data);
-      refresh();
+      // Wait for the context to see the new session before navigating, so the
+      // guard on the next page cannot briefly think the person is signed out.
+      await refresh();
+      const destination = safeNext(
+        params.get("next"),
+        user.role === "admin" || user.role === "super_admin" ? "/admin" : "/dashboard"
+      );
+      // Nobody reaches a signed-in page until they have accepted the live Terms.
       router.replace(
-        safeNext(
-          params.get("next"),
-          user.role === "admin" || user.role === "super_admin" ? "/admin" : "/dashboard"
-        )
+        needsTermsAcceptance(user)
+          ? `/accept-terms?next=${encodeURIComponent(destination)}`
+          : destination
       );
     } catch (error) {
       if (error instanceof ApiError && error.code === "account_unavailable") {

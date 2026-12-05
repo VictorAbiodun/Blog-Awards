@@ -117,7 +117,7 @@ export const backendApi: BlogAwardApi = {
     }
 
     const [{ data: profile }, { data: roleRow }] = await Promise.all([
-      supabase.from("profiles").select("display_name, account_status").eq("id", authUser.id).maybeSingle(),
+      supabase.from("profiles").select("display_name, account_status, terms_version").eq("id", authUser.id).maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", authUser.id).maybeSingle(),
     ]);
 
@@ -133,18 +133,21 @@ export const backendApi: BlogAwardApi = {
       emailConfirmed: Boolean(authUser.email_confirmed_at),
       status: (profile?.account_status as "active" | "disabled") ?? "active",
       createdAt: authUser.created_at,
+      termsAcceptedVersion: profile?.terms_version ?? null,
     };
 
     return { status: "signedIn", user };
   },
 
-  async register({ displayName, email, password }) {
+  async register({ displayName, email, password, termsVersion }) {
     const supabase = client();
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { display_name: displayName.trim() },
+        // The database trigger copies terms_version onto the new profile, so the
+        // acceptance made at registration is recorded with a server timestamp.
+        data: { display_name: displayName.trim(), terms_version: termsVersion },
         emailRedirectTo: confirmationRedirect(),
       },
     });
@@ -177,7 +180,7 @@ export const backendApi: BlogAwardApi = {
     if (!authUser) throw new ApiError("invalid_credentials", "Wrong email or password.");
 
     const [{ data: profile }, { data: roleRow }] = await Promise.all([
-      supabase.from("profiles").select("display_name, account_status").eq("id", authUser.id).maybeSingle(),
+      supabase.from("profiles").select("display_name, account_status, terms_version").eq("id", authUser.id).maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", authUser.id).maybeSingle(),
     ]);
 
@@ -194,7 +197,14 @@ export const backendApi: BlogAwardApi = {
       emailConfirmed: Boolean(authUser.email_confirmed_at),
       status: "active",
       createdAt: authUser.created_at,
+      termsAcceptedVersion: profile?.terms_version ?? null,
     };
+  },
+
+  async acceptTerms(version: string) {
+    const supabase = client();
+    const { error } = await supabase.rpc("accept_terms", { p_version: version });
+    if (error) throw new ApiError("validation", error.message);
   },
 
   async loginWithGoogle({ next } = {}) {
@@ -251,10 +261,12 @@ export const backendApi: BlogAwardApi = {
     } = await supabase.auth.getUser();
     if (!authUser) throw new ApiError("not_signed_in", "You must be signed in.");
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("profiles")
       .update({ display_name: displayName.trim() })
-      .eq("id", authUser.id);
+      .eq("id", authUser.id)
+      .select("terms_version")
+      .maybeSingle();
 
     if (error) throw new ApiError("validation", error.message);
 
@@ -268,6 +280,7 @@ export const backendApi: BlogAwardApi = {
       emailConfirmed: Boolean(authUser.email_confirmed_at),
       status: "active",
       createdAt: authUser.created_at,
+      termsAcceptedVersion: updated?.terms_version ?? null,
     };
   },
 

@@ -99,8 +99,22 @@ export interface ContactInput {
 export interface BlogAwardApi {
   // ---- Accounts -----------------------------------------------------------
   getSession(): Promise<Session>;
-  register(input: { displayName: string; email: string; password: string }): Promise<{ email: string }>;
+  register(input: {
+    displayName: string;
+    email: string;
+    password: string;
+    /**
+     * The Terms version the person accepted at registration. The backend records
+     * it with the account, so acceptance is provable rather than assumed.
+     */
+    termsVersion: string;
+  }): Promise<{ email: string }>;
   login(input: { email: string; password: string }): Promise<User>;
+  /**
+   * Records acceptance of a published Terms version for the signed-in person.
+   * The backend stamps the time itself; the client only says which version.
+   */
+  acceptTerms(version: string): Promise<void>;
   /**
    * Starts Google OAuth. The real backend redirects the browser to Google and
    * then `/auth/callback`. Demo mode cannot do this.

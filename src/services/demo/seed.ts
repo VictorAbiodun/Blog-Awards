@@ -21,6 +21,8 @@ export interface DemoUserRecord {
   emailConfirmed: boolean;
   status: "active" | "disabled";
   createdAt: string;
+  /** The Terms version this demo account accepted, or null to show the gate. */
+  termsAcceptedVersion: string | null;
   /** Plain text on purpose: this is fake data for demo mode only. */
   password: string;
 }
@@ -171,10 +173,10 @@ export function createSeedState(): DemoState {
   return {
     version: 1,
     users: [
-      { id: "u-ada", email: DEMO_FAN.email, password: DEMO_FAN.password, displayName: "Ada", role: "fan", emailConfirmed: true, status: "active", createdAt: daysAgo(30) },
-      { id: "u-admin", email: DEMO_ADMIN.email, password: DEMO_ADMIN.password, displayName: "Admin", role: "admin", emailConfirmed: true, status: "active", createdAt: daysAgo(60) },
-      { id: "u-superadmin", email: "uchihavictor593@gmail.com", password: "password123", displayName: "Victor (Super Admin)", role: "super_admin", emailConfirmed: true, status: "active", createdAt: daysAgo(90) },
-      { id: "u-disabled", email: "disabled@example.com", password: "password123", displayName: "Disabled Fan", role: "fan", emailConfirmed: true, status: "disabled", createdAt: daysAgo(40) },
+      { id: "u-ada", email: DEMO_FAN.email, password: DEMO_FAN.password, displayName: "Ada", role: "fan", emailConfirmed: true, status: "active", createdAt: daysAgo(30), termsAcceptedVersion: null },
+      { id: "u-admin", email: DEMO_ADMIN.email, password: DEMO_ADMIN.password, displayName: "Admin", role: "admin", emailConfirmed: true, status: "active", createdAt: daysAgo(60), termsAcceptedVersion: null },
+      { id: "u-superadmin", email: "uchihavictor593@gmail.com", password: "password123", displayName: "Victor (Super Admin)", role: "super_admin", emailConfirmed: true, status: "active", createdAt: daysAgo(90), termsAcceptedVersion: null },
+      { id: "u-disabled", email: "disabled@example.com", password: "password123", displayName: "Disabled Fan", role: "fan", emailConfirmed: true, status: "disabled", createdAt: daysAgo(40), termsAcceptedVersion: null },
     ],
     session: null,
     artists,

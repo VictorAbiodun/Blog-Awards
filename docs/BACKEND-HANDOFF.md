@@ -60,9 +60,10 @@ to the person, so make it plain and helpful. Codes the screens react to are in t
 
 | Method | Screens | What it must do |
 | --- | --- | --- |
-| `getSession()` | every page (header, route guard) | Return `signedIn` with the `User` (including `role`, `emailConfirmed`, `status`), or `signedOut`, `expired` (had a session that ended) or `unavailable` (account disabled or deleted). Supabase: `auth.getUser()` + the `profiles` row (+ role). |
-| `register({displayName,email,password})` | Register | Create the account, send the confirmation email, **do not sign in**. Return `{ email }`. Supabase: `auth.signUp` with `options.data.display_name` (migration 1 turns that into the profile). Email confirmation is already required in `supabase/config.toml`. Throw `email_delivery` when GoTrue cannot send the confirmation mail (SMTP). |
-| `login({email,password})` | Log in | Return the `User`. Throw `invalid_credentials` (same message for wrong email or password), `email_not_confirmed`, `account_unavailable`. Supabase: `auth.signInWithPassword`, then check `profiles.account_status`. |
+| `getSession()` | every page (header, route guard) | Return `signedIn` with the `User` (including `role`, `emailConfirmed`, `status`, `termsAcceptedVersion`), or `signedOut`, `expired` (had a session that ended) or `unavailable` (account disabled or deleted). Supabase: `auth.getUser()` + the `profiles` row (+ role). |
+| `register({displayName,email,password,termsVersion})` | Register | Create the account, send the confirmation email, **do not sign in**. Return `{ email }`. Supabase: `auth.signUp` with `options.data.display_name` and `options.data.terms_version`; the `handle_new_user` trigger (migration 18) copies the accepted version and a server timestamp onto the new profile. Email confirmation is already required in `supabase/config.toml`. Throw `email_delivery` when GoTrue cannot send the confirmation mail (SMTP). |
+| `login({email,password})` | Log in | Return the `User`. Throw `invalid_credentials` (same message for wrong email or password), `email_not_confirmed`, `account_unavailable`. Supabase: `auth.signInWithPassword`, then check `profiles.account_status`. The caller sends anyone whose `termsAcceptedVersion` is not the live version to `/accept-terms`. |
+| `acceptTerms(version)` | Terms gate (`/accept-terms`) | Record that the signed-in person accepted `version`. Supabase: `rpc("accept_terms", { p_version })` (migration 18). The database takes the identity from `auth.uid()`, stamps `now()` itself, updates `profiles.terms_version` / `terms_accepted_at` and writes an `accept_terms` audit entry. Never accept a timestamp from the client. |
 | `loginWithGoogle({next})` | Log in, Register | Start Google OAuth and redirect through `/auth/callback` to `/continue`. Supabase: `auth.signInWithOAuth({ provider: "google" })`. Enable the Google provider in the dashboard. |
 | `logout()` | Log out | End the session. |
 | `requestPasswordReset(email)` | Forgot password | Send the reset email. **Always succeed**, so the answer never reveals whether an account exists. Supabase: `auth.resetPasswordForEmail` with a redirect to `/reset-password`. |
@@ -127,6 +128,18 @@ explicit grants (`auto_expose_new_tables = false` is already set, so nothing is 
 | `payments` | reference (unique), user_id, wallet_id, amount_kobo (> 0), currency, status, verification_status, provider_meta, verified_at | Fans can read their own; only server code writes. |
 | `votes` | user_id, artist_id, category_id, season_id, votes (> 0), price_kobo, total_kobo, ledger_entry_id, status | Linked to its ledger debit. |
 | `flags`, `audit_logs`, `announcements`, `winners` | see `domain.ts` | `audit_logs` is append-only too. |
+
+### Terms acceptance (already built, migration 18)
+
+`profiles.terms_version` and `profiles.terms_accepted_at` hold what the person agreed to and when.
+Neither column is in the authenticated update grant: acceptance goes only through
+`accept_terms(p_version text)`, which is `security definer`, takes the caller from `auth.uid()`,
+stamps `now()` itself, and writes an `accept_terms` audit entry. The client may say *which* version
+it accepts; it may never say *when*, and never for somebody else. Execute is granted to
+`authenticated` only.
+
+`/accept-terms` is the gate. Anyone signed in without the live version in `src/lib/terms.ts` is sent
+there before they can open a member or admin page, so bumping that version re-asks everyone once.
 
 Test the security rules the same way migration 1 is tested: pgTAP files in
 `supabase/tests/database/` (`supabase test db`). The spec's key test: **one fan cannot read or

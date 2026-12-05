@@ -14,6 +14,8 @@ export interface User {
   emailConfirmed: boolean;
   status: AccountStatus;
   createdAt: string;
+  /** The Terms version this person accepted, or null if they have not accepted any. */
+  termsAcceptedVersion: string | null;
 }
 
 export interface ManagedUser {
