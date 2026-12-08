@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { clearPowerWeekSeenFlags } from "@/components/member/power-week-promo";
 import { isDemoMode } from "@/lib/demo-mode";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { api } from "@/services";
@@ -82,6 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [settle]);
   const signOut = useCallback(async () => {
     setJustSignedOut(true);
+    clearPowerWeekSeenFlags();
     await api.logout();
     setSession({ status: "signedOut" });
     setTick((value) => value + 1);

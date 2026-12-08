@@ -174,6 +174,7 @@ begin
     'createdAt', now()
   );
 end;
+
 $$;
 
 grant execute on function public.cast_votes(text, integer, uuid) to authenticated;

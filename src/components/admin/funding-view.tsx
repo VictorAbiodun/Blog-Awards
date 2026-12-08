@@ -10,8 +10,23 @@ import { ErrorBlock, FilterChip, LoadingBlock, Notice } from "@/components/ui/fe
 import { useAsync } from "@/hooks/use-async";
 import { errorMessage } from "@/lib/error-message";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import {
+  DEFAULT_POWER_WEEK_ENDS_AT,
+  formatPowerWeekCountdown,
+  formatPowerWeekEndDate,
+  isPowerWeekActive,
+  POWER_WEEK_NAME,
+} from "@/lib/promo";
 import { api } from "@/services";
 import type { FundingRequest, FundingRequestStatus } from "@/types/domain";
+
+const toLocalDateTimeInput = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromLocalDateTimeInput = (text: string) => (text ? new Date(text).toISOString() : null);
 
 const filterOptions: Array<{ key: "all" | FundingRequestStatus; label: string }> = [
   { key: "all", label: "All Requests" },
@@ -31,14 +46,18 @@ const statusStyles: Record<FundingRequestStatus, { label: string; badgeClass: st
 
 export function AdminFundingView() {
   const loadData = useCallback(async () => {
-    const [overview, requests] = await Promise.all([
+    const [overview, requests, seasonData] = await Promise.all([
       api.getAdminFundingOverview(),
       api.listAdminFundingRequests(),
+      api.getAdminSeason(),
     ]);
-    return { overview, requests };
+    return { overview, requests, season: seasonData.season };
   }, []);
 
   const { state, reload, refresh } = useAsync(loadData);
+
+  const [powerWeekEndDraft, setPowerWeekEndDraft] = useState<string | null>(null);
+  const [powerWeekBusy, setPowerWeekBusy] = useState(false);
 
   const [filter, setFilter] = useState<"all" | FundingRequestStatus>("all");
   const [search, setSearch] = useState("");
@@ -153,7 +172,30 @@ export function AdminFundingView() {
   if (state.status === "loading") return <LoadingBlock label="Loading wallet funding management" />;
   if (state.status === "error") return <ErrorBlock error={state.error} onRetry={reload} />;
 
-  const { overview, requests } = state.data;
+  const { overview, requests, season } = state.data;
+  const powerWeekActive = isPowerWeekActive(season);
+  const powerWeekCountdown = powerWeekActive ? formatPowerWeekCountdown(season.powerWeekEndsAt) : null;
+  const endInputValue = powerWeekEndDraft ?? toLocalDateTimeInput(season.powerWeekEndsAt ?? DEFAULT_POWER_WEEK_ENDS_AT);
+
+  async function handlePowerWeekUpdate(nextEnabled: boolean, endsAtOverride?: string | null) {
+    setPowerWeekBusy(true);
+    setActionError(null);
+    try {
+      const endsAt = endsAtOverride !== undefined ? endsAtOverride : fromLocalDateTimeInput(endInputValue);
+      await api.setPowerWeek({ enabled: nextEnabled, endsAt });
+      setPowerWeekEndDraft(null);
+      setNotice(
+        nextEnabled
+          ? `${POWER_WEEK_NAME} is now LIVE (₦50 = 2 Points${endsAt ? ` until ${formatPowerWeekEndDate(endsAt)}` : ""}).`
+          : `${POWER_WEEK_NAME} has been turned off. Standard rate (₦50 = 1 Point) is now active.`,
+      );
+      refresh();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setPowerWeekBusy(false);
+    }
+  }
 
   // Filter and search
   const filteredRequests = requests.filter((r) => {
@@ -171,6 +213,76 @@ export function AdminFundingView() {
   return (
     <AdminPage title="Wallet Funding Management">
       {notice ? <Notice tone="info">{notice}</Notice> : null}
+      {actionError && !selectedRequest ? <Notice tone="error">{actionError}</Notice> : null}
+
+      {/* Power Week 2x Promotion Control */}
+      <section
+        aria-label={`${POWER_WEEK_NAME} promotion control`}
+        className={`flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center md:p-6 ${
+          powerWeekActive ? "bg-gold text-on-color" : "border border-border bg-elevated text-ink"
+        }`}
+      >
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                powerWeekActive ? "bg-on-color text-gold" : "bg-ground text-muted"
+              }`}
+            >
+              {powerWeekActive ? "LIVE · 2X POINTS" : "OFF · STANDARD RATE"}
+            </span>
+            {powerWeekCountdown ? (
+              <span className="font-mono text-xs font-bold uppercase tracking-wider">
+                {powerWeekCountdown}
+              </span>
+            ) : null}
+          </div>
+          <h2 className="font-display text-4xl uppercase leading-[0.95] md:text-5xl">
+            {POWER_WEEK_NAME}: {powerWeekActive ? "₦50 = 2 Points" : "₦50 = 1 Point"}
+          </h2>
+          <p className={`text-base ${powerWeekActive ? "opacity-90" : "text-muted"}`}>
+            {powerWeekActive
+              ? `Fans see the ${POWER_WEEK_NAME} pop-up after login and get double points on wallet funding until ${formatPowerWeekEndDate(season.powerWeekEndsAt)}.`
+              : `Turn on ${POWER_WEEK_NAME} to double wallet funding points (₦50 = 2 pts) and show the post-login banner & pop-up.`}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider">
+            <span className={powerWeekActive ? "text-on-color/80" : "text-muted"}>Ends At</span>
+            <input
+              type="datetime-local"
+              value={endInputValue}
+              onChange={(e) => setPowerWeekEndDraft(e.target.value)}
+              className="border border-on-color/25 bg-ground px-3 py-2 text-sm font-medium text-ink outline-none focus:border-ink"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {powerWeekEndDraft !== null ? (
+              <Button
+                tone={powerWeekActive ? "black" : "gold"}
+                size="sm"
+                disabled={powerWeekBusy}
+                onClick={() => handlePowerWeekUpdate(season.powerWeekEnabled)}
+              >
+                Save Date
+              </Button>
+            ) : null}
+            <Button
+              tone={powerWeekActive ? "black" : "gold"}
+              size="sm"
+              disabled={powerWeekBusy}
+              onClick={() => handlePowerWeekUpdate(!powerWeekActive)}
+            >
+              {powerWeekBusy
+                ? "Updating\u2026"
+                : powerWeekActive
+                  ? `Turn Off ${POWER_WEEK_NAME}`
+                  : `Activate ${POWER_WEEK_NAME}`}
+            </Button>
+          </div>
+        </div>
+      </section>
 
       {notificationState !== "granted" ? (
         <div className="flex flex-col gap-2 rounded bg-gold/15 border border-gold p-4 text-base sm:flex-row sm:items-center sm:justify-between">
@@ -304,6 +416,11 @@ export function AdminFundingView() {
                       </td>
                       <td className="px-4 py-3 font-medium">
                         {formatNumber(req.creditedPoints ?? req.expectedPoints)} pts
+                        {req.conversionRate < 50 ? (
+                          <span className="ml-1.5 inline-block bg-gold px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-on-color">
+                            2x
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-sm text-muted">
                         {formatDateTime(req.submittedAt ?? req.createdAt)}
@@ -404,7 +521,8 @@ export function AdminFundingView() {
                     </div>
 
                     <p className="text-sm text-muted">
-                      Conversion rate: ₦{selectedRequest.conversionRate || 50} = 1 Point. Calculated as: Actual Amount / {selectedRequest.conversionRate || 50}.
+                      Conversion rate: ₦{selectedRequest.conversionRate || 50} = 1 Point
+                      {selectedRequest.conversionRate < 50 ? ` (${POWER_WEEK_NAME} 2x: ₦50 = 2 Points)` : ""}. Calculated as: Actual Amount / {selectedRequest.conversionRate || 50}.
                     </p>
 
                     <div className="flex flex-col gap-2 pt-2 sm:flex-row">

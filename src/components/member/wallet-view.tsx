@@ -12,6 +12,7 @@ import { useAsync } from "@/hooks/use-async";
 import { FUNDING_PRESET_AMOUNTS_NAIRA } from "@/lib/constants";
 import { errorMessage } from "@/lib/error-message";
 import { formatDate, formatNaira, formatNumber, pluralise } from "@/lib/format";
+import { formatPowerWeekEndDate, POWER_WEEK_NAME } from "@/lib/promo";
 import { api } from "@/services";
 import type { FundingConfig, FundingRequest, FundingRequestStatus } from "@/types/domain";
 
@@ -53,8 +54,14 @@ export function WalletView() {
     accountName: "Abiodun Victor Iyanuoluwa",
     accountNumber: "9159151577",
     nairaPerPoint: 50,
+    baseNairaPerPoint: 50,
+    pointsPerBaseUnit: 1,
     minAmountNaira: 50,
+    powerWeekActive: false,
+    powerWeekEndsAt: null,
   };
+  const baseUnit = config.baseNairaPerPoint || config.minAmountNaira || 50;
+  const powerWeekActive = Boolean(config.powerWeekActive);
 
   const requests: FundingRequest[] = state.data.fundingRequests ?? [];
   const historicalPayments = state.data.payments ?? [];
@@ -85,7 +92,7 @@ export function WalletView() {
       setAmountError(`Minimum amount is ₦${config.minAmountNaira}.`);
       return;
     }
-    if (num % config.nairaPerPoint !== 0) {
+    if (num % config.minAmountNaira !== 0) {
       setAmountError(`Amount must be a multiple of ₦${config.minAmountNaira} to avoid fractional points.`);
       return;
     }
@@ -96,8 +103,8 @@ export function WalletView() {
     setResult(null);
     const amount = choice === "custom" ? Number(customText.trim()) : choice;
 
-    if (!amount || amount < config.minAmountNaira || amount % config.nairaPerPoint !== 0) {
-      setAmountError(`Amount must be at least ₦${config.minAmountNaira} and a multiple of ₦${config.nairaPerPoint}.`);
+    if (!amount || amount < config.minAmountNaira || amount % config.minAmountNaira !== 0) {
+      setAmountError(`Amount must be at least ₦${config.minAmountNaira} and a multiple of ₦${config.minAmountNaira}.`);
       return;
     }
 
@@ -165,7 +172,7 @@ export function WalletView() {
               {pluralise(currentPoints, "Point")}
             </p>
             <p className="mt-2 text-base opacity-75">
-              1 Point = ₦{config.nairaPerPoint} &middot; Equivalent: {formatNaira(currentPoints * config.nairaPerPoint * 100)}
+              1 Vote = 1 Point{powerWeekActive ? ` · ${POWER_WEEK_NAME} 2x funding active` : ""}
             </p>
           </div>
           <p className="max-w-[500px] text-lg leading-[1.35] md:text-xl">
@@ -176,12 +183,26 @@ export function WalletView() {
         {/* Fund Points Wallet Form */}
         <section aria-labelledby="fund-title" className="flex flex-col gap-5 bg-elevated p-5 md:col-span-7 md:p-7">
           <div>
-            <h2 id="fund-title" className="text-[30px] font-bold leading-[1.1] md:text-4xl">
-              Fund Wallet
-            </h2>
-            <p className="mt-1 text-base text-muted md:text-lg">
-              Conversion rate: <strong>₦{config.nairaPerPoint} = 1 Point</strong>. Transfer directly via OPay.
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="fund-title" className="text-[30px] font-bold leading-[1.1] md:text-4xl">
+                Fund Wallet
+              </h2>
+              {powerWeekActive ? (
+                <span className="bg-gold px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-on-color">
+                  {POWER_WEEK_NAME} &middot; 2X Points
+                </span>
+              ) : null}
+            </div>
+            {powerWeekActive ? (
+              <p className="mt-1.5 text-base text-muted md:text-lg">
+                {POWER_WEEK_NAME} rate: <strong className="text-gold">₦{baseUnit} = {config.pointsPerBaseUnit} Points</strong>{" "}
+                <span className="line-through opacity-70">1 Point</span> through {formatPowerWeekEndDate(config.powerWeekEndsAt)}. Transfer directly via OPay.
+              </p>
+            ) : (
+              <p className="mt-1 text-base text-muted md:text-lg">
+                Conversion rate: <strong>₦{config.nairaPerPoint} = 1 Point</strong>. Transfer directly via OPay.
+              </p>
+            )}
           </div>
 
           {!confirmed ? (
@@ -199,6 +220,7 @@ export function WalletView() {
             <div role="group" aria-label="Suggested amounts" className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-3">
               {FUNDING_PRESET_AMOUNTS_NAIRA.map((naira) => {
                 const points = Math.floor(naira / config.nairaPerPoint);
+                const basePoints = Math.floor(naira / baseUnit);
                 return (
                   <ChoiceTile
                     key={naira}
@@ -211,7 +233,14 @@ export function WalletView() {
                   >
                     <div className="flex flex-col items-center justify-center">
                       <span className="text-xl font-bold">₦{formatNumber(naira)}</span>
-                      <span className="text-sm font-medium opacity-80">{points} Points</span>
+                      <span className="text-sm font-semibold opacity-95">
+                        {formatNumber(points)} Points
+                      </span>
+                      {powerWeekActive ? (
+                        <span className="text-xs opacity-70">
+                          <span className="line-through">{formatNumber(basePoints)}</span> &middot; 2x
+                        </span>
+                      ) : null}
                     </div>
                   </ChoiceTile>
                 );
@@ -225,18 +254,20 @@ export function WalletView() {
               tone="ground"
               label="Or enter custom amount (₦)"
               inputMode="numeric"
-              placeholder={`Multiples of ₦${config.nairaPerPoint}, e.g. 1500`}
+              placeholder={`Multiples of ₦${config.minAmountNaira}, e.g. 1500`}
               value={choice === "custom" ? customText : ""}
               onFocus={() => setChoice("custom")}
               onChange={(e) => handleCustomInput(e.target.value)}
               error={choice === "custom" ? amountError : undefined}
-              hint={`Minimum ₦${config.minAmountNaira}. Must be a multiple of ₦${config.nairaPerPoint}.`}
+              hint={`Minimum ₦${config.minAmountNaira}. Must be a multiple of ₦${config.minAmountNaira}.`}
             />
 
             {/* Dynamic Points Calculation */}
             {selectedAmountNaira > 0 ? (
-              <div className="flex items-center justify-between bg-ground p-3 text-lg font-semibold">
-                <span className="text-muted">You will receive:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-ground p-3 text-lg font-semibold">
+                <span className="text-muted">
+                  You will receive{powerWeekActive ? ` (${POWER_WEEK_NAME} 2x)` : ""}:
+                </span>
                 <span className="text-xl font-bold text-ink">
                   {formatNumber(dynamicPoints)} {dynamicPoints === 1 ? "Point" : "Points"}
                 </span>
@@ -300,6 +331,11 @@ export function WalletView() {
                         </td>
                         <td className="py-3 pr-2 font-medium">
                           {formatNumber(req.creditedPoints ?? req.expectedPoints)} pts
+                          {req.conversionRate < 50 ? (
+                            <span className="ml-1.5 inline-block bg-gold px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-on-color">
+                              2x
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-3 pr-2">
                           <span className={`inline-block px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${badge.className}`}>
@@ -428,8 +464,11 @@ export function WalletView() {
               <span className="font-bold">₦{formatNumber(activeRequest.requestedAmountNaira)}</span>
             </div>
             <div className="flex justify-between pb-2 text-lg font-medium">
-              <span>Points Credited Upon Approval:</span>
-              <span className="font-bold text-mint">{activeRequest.expectedPoints} Points</span>
+              <span>
+                Points Credited Upon Approval
+                {activeRequest.conversionRate < 50 ? ` (${POWER_WEEK_NAME} 2x)` : ""}:
+              </span>
+              <span className="font-bold text-mint">{formatNumber(activeRequest.expectedPoints)} Points</span>
             </div>
 
             {activeRequest.status === "pending_verification" ? (

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { isPowerWeekActive } from "@/lib/promo";
+
 import { demoApi } from "./demo-api";
 import { DEMO_ADMIN, DEMO_FAN } from "./seed";
 import { resetDemoData } from "./store";
@@ -10,10 +12,13 @@ describe("OPay Manual Funding System", () => {
     await demoApi.logout();
   });
 
-  it("returns funding config with OPay details and conversion rate", async () => {
+  it("returns funding config with Power Week 2x active by default (₦50 = 2 points)", async () => {
     const config = await demoApi.getFundingConfig();
     expect(config.bankName).toBe("OPay");
-    expect(config.nairaPerPoint).toBe(50);
+    expect(config.powerWeekActive).toBe(true);
+    expect(config.baseNairaPerPoint).toBe(50);
+    expect(config.pointsPerBaseUnit).toBe(2);
+    expect(config.nairaPerPoint).toBe(25);
     expect(config.minAmountNaira).toBe(50);
     expect(config.accountNumber).toBeDefined();
     expect(config.accountName).toBeDefined();
@@ -25,7 +30,7 @@ describe("OPay Manual Funding System", () => {
     );
   });
 
-  it("validates funding amount minimum and multiples of ₦50", async () => {
+  it("validates funding amount minimum and multiples of ₦50 even during Power Week", async () => {
     await demoApi.login(DEMO_FAN);
 
     // Below minimum
@@ -33,23 +38,41 @@ describe("OPay Manual Funding System", () => {
       expect.objectContaining({ code: "validation" }),
     );
 
-    // Not a multiple of 50
+    // Not a multiple of 50 (even though effective rate is 25, step stays ₦50)
     await expect(demoApi.createFundingRequest(125)).rejects.toThrowError(
       expect.objectContaining({ code: "validation" }),
     );
   });
 
-  it("creates a unique funding request with correct expected points", async () => {
+  it("creates a unique funding request with 2x Power Week expected points", async () => {
     await demoApi.login(DEMO_FAN);
 
     const req = await demoApi.createFundingRequest(5000);
     expect(req.reference).toMatch(/^FUND-[A-Z0-9]+-[A-Z0-9]+$/);
     expect(req.requestedAmountNaira).toBe(5000);
-    expect(req.expectedPoints).toBe(100); // ₦5,000 / 50 = 100 points
+    expect(req.conversionRate).toBe(25);
+    expect(req.expectedPoints).toBe(200); // Power Week: ₦5,000 -> 200 points (₦50 = 2 pts)
     expect(req.status).toBe("awaiting_payment");
 
     const history = await demoApi.listMyFundingRequests();
     expect(history.some((r) => r.reference === req.reference)).toBe(true);
+  });
+
+  it("reverts to standard rate (₦50 = 1 point) when admin turns Power Week off", async () => {
+    await demoApi.login(DEMO_ADMIN);
+    const updatedSeason = await demoApi.setPowerWeek({ enabled: false, endsAt: null });
+    expect(isPowerWeekActive(updatedSeason)).toBe(false);
+    await demoApi.logout();
+
+    const config = await demoApi.getFundingConfig();
+    expect(config.powerWeekActive).toBe(false);
+    expect(config.nairaPerPoint).toBe(50);
+    expect(config.pointsPerBaseUnit).toBe(1);
+
+    await demoApi.login(DEMO_FAN);
+    const req = await demoApi.createFundingRequest(5000);
+    expect(req.conversionRate).toBe(50);
+    expect(req.expectedPoints).toBe(100); // Standard: ₦5,000 / 50 = 100 points
   });
 
   it("transitions request to pending_verification when user notifies payment", async () => {
@@ -66,7 +89,7 @@ describe("OPay Manual Funding System", () => {
     expect(wallet.balancePoints).toBe(initialBalance);
   });
 
-  it("allows administrator to approve payment with actual amount received and credits points", async () => {
+  it("allows administrator to approve payment with actual amount received and credits Power Week 2x points", async () => {
     await demoApi.login(DEMO_FAN);
     const initialBalance = (await demoApi.getWallet()).balancePoints ?? 0;
     const req = await demoApi.createFundingRequest(1000);
@@ -79,6 +102,9 @@ describe("OPay Manual Funding System", () => {
     const overviewBefore = await demoApi.getAdminFundingOverview();
     expect(overviewBefore.pendingCount).toBeGreaterThanOrEqual(1);
 
+    // Even if Power Week ends before approval, the request retains its locked 2x conversionRate
+    await demoApi.setPowerWeek({ enabled: false, endsAt: null });
+
     // Admin verifies transfer in OPay history: user requested ₦1,000 but transferred ₦1,500
     const approved = await demoApi.approveFundingRequest({
       requestId: req.id,
@@ -87,7 +113,7 @@ describe("OPay Manual Funding System", () => {
 
     expect(approved.status).toBe("approved");
     expect(approved.actualAmountNaira).toBe(1500);
-    expect(approved.creditedPoints).toBe(30); // ₦1,500 / 50 = 30 points
+    expect(approved.creditedPoints).toBe(60); // Power Week: ₦1,500 / 25 = 60 points
     expect(approved.approvedBy).toBeDefined();
 
     // Fan logs in and checks balance
@@ -95,7 +121,7 @@ describe("OPay Manual Funding System", () => {
     await demoApi.login(DEMO_FAN);
 
     const wallet = await demoApi.getWallet();
-    expect(wallet.balancePoints).toBe(initialBalance + 30);
+    expect(wallet.balancePoints).toBe(initialBalance + 60);
   });
 
   it("prevents double-approval of the same funding request", async () => {

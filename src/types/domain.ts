@@ -67,6 +67,10 @@ export interface Season {
   votingOpensAt: string | null;
   votingClosesAt: string | null;
   showVoteCounts: boolean;
+  /** When true (and before powerWeekEndsAt), wallet funding awards 2x points (₦50 = 2 pts). */
+  powerWeekEnabled: boolean;
+  /** Optional ISO timestamp when Power Week ends (e.g. 2026-12-15T23:59:59+01:00). */
+  powerWeekEndsAt: string | null;
 }
 
 export type LedgerType = "top_up" | "vote_debit" | "refund" | "adjustment";
@@ -123,8 +127,15 @@ export interface FundingConfig {
   bankName: string;
   accountName: string;
   accountNumber: string;
+  /** Effective Naira per point (25 during Power Week, 50 normally). */
   nairaPerPoint: number;
+  /** Standard base Naira per point (50). */
+  baseNairaPerPoint: number;
+  /** Points awarded per base unit (2 during Power Week, 1 normally). */
+  pointsPerBaseUnit: number;
   minAmountNaira: number;
+  powerWeekActive: boolean;
+  powerWeekEndsAt: string | null;
 }
 
 export interface VoteReceipt {

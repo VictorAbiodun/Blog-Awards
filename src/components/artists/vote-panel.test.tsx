@@ -55,6 +55,8 @@ const mockSeason: Season = {
   votingOpensAt: "2026-01-01T00:00:00Z",
   votingClosesAt: "2026-12-31T23:59:59Z",
   showVoteCounts: true,
+  powerWeekEnabled: false,
+  powerWeekEndsAt: null,
 };
 
 describe("VotePanel Custom Voting & Credit Tallying", () => {

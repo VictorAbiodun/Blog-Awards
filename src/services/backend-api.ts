@@ -1,3 +1,4 @@
+import { effectiveNairaPerPoint, isPowerWeekActive, POWER_WEEK_MULTIPLIER } from "@/lib/promo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type {
   AdminFundingOverview,
@@ -326,6 +327,8 @@ export const backendApi: BlogAwardApi = {
       votingOpensAt: data.voting_opens_at,
       votingClosesAt: data.voting_closes_at,
       showVoteCounts: data.show_vote_counts,
+      powerWeekEnabled: Boolean(data.power_week_enabled),
+      powerWeekEndsAt: data.power_week_ends_at ?? null,
     };
   },
 
@@ -534,20 +537,27 @@ export const backendApi: BlogAwardApi = {
     if (sessionRes.status !== "signedIn") throw new ApiError("not_signed_in", "You must be signed in.");
     const user = sessionRes.user;
 
-    const [season, { data: balanceData }, { data: payments }, { data: receipts }, fundingConfig, fundingRequests] = await Promise.all([
+    const [season, { data: balanceData }, { data: payments }, { data: receipts }, fetchedFundingConfig, fundingRequests] = await Promise.all([
       this.getSeason(),
       supabase.rpc("get_wallet_balance", { p_user_id: user.id }),
       supabase.from("payments").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
       supabase.from("votes").select("*, artists(name, slug), categories(name)").eq("user_id", user.id).order("created_at", { ascending: false }),
-      this.getFundingConfig().catch(() => ({
-        bankName: "OPay",
-        accountName: "Blog Award Foundation",
-        accountNumber: "9012345678",
-        nairaPerPoint: 50,
-        minAmountNaira: 50,
-      })),
+      this.getFundingConfig().catch(() => null),
       this.listMyFundingRequests().catch(() => []),
     ]);
+
+    const powerWeekActive = isPowerWeekActive(season);
+    const fundingConfig: FundingConfig = fetchedFundingConfig ?? {
+      bankName: "OPay",
+      accountName: "Blog Award Foundation",
+      accountNumber: "9012345678",
+      nairaPerPoint: effectiveNairaPerPoint(50, powerWeekActive),
+      baseNairaPerPoint: 50,
+      pointsPerBaseUnit: powerWeekActive ? POWER_WEEK_MULTIPLIER : 1,
+      minAmountNaira: 50,
+      powerWeekActive,
+      powerWeekEndsAt: season.powerWeekEndsAt ?? null,
+    };
 
     const points = typeof balanceData === "number" ? balanceData : 0;
 
@@ -756,6 +766,14 @@ export const backendApi: BlogAwardApi = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "set_voting_status", status }),
+    });
+  },
+
+  async setPowerWeek(input: { enabled: boolean; endsAt: string | null }): Promise<Season> {
+    return handleApiFetch<Season>("/api/admin/season", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "set_power_week", enabled: input.enabled, endsAt: input.endsAt }),
     });
   },
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { calculateFundingPoints, effectiveNairaPerPoint, isPowerWeekActive } from "@/lib/promo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -67,16 +68,28 @@ export async function POST(request: Request) {
     const amountNaira = Number(body.amountNaira);
 
     const nairaPerPoint = Number(process.env.CONVERSION_RATE_NAIRA_PER_POINT || 50);
-    const rate = Number.isFinite(nairaPerPoint) && nairaPerPoint > 0 ? nairaPerPoint : 50;
+    const baseRate = Number.isFinite(nairaPerPoint) && nairaPerPoint > 0 ? nairaPerPoint : 50;
 
-    if (!amountNaira || amountNaira < rate || amountNaira % rate !== 0) {
+    if (!amountNaira || amountNaira < baseRate || amountNaira % baseRate !== 0) {
       return NextResponse.json(
-        { error: `Amount must be at least ₦${rate} and a multiple of ₦${rate}.` },
+        { error: `Amount must be at least ₦${baseRate} and a multiple of ₦${baseRate}.` },
         { status: 400 },
       );
     }
 
     const admin = createSupabaseAdminClient();
+
+    const { data: season } = await admin
+      .from("seasons")
+      .select("power_week_enabled, power_week_ends_at")
+      .eq("is_current", true)
+      .maybeSingle();
+
+    const powerWeekActive = isPowerWeekActive({
+      powerWeekEnabled: Boolean(season?.power_week_enabled),
+      powerWeekEndsAt: season?.power_week_ends_at ?? null,
+    });
+    const rate = effectiveNairaPerPoint(baseRate, powerWeekActive);
 
     // Find user's wallet
     let { data: wallet } = await admin
@@ -102,7 +115,7 @@ export async function POST(request: Request) {
     const shortId = user.id.replace(/-/g, "").substring(0, 6).toUpperCase();
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     const reference = `FUND-${shortId}-${randomSuffix}`;
-    const expectedPoints = Math.floor(amountNaira / rate);
+    const expectedPoints = calculateFundingPoints(amountNaira, rate);
 
     const { data: created, error: insertErr } = await admin
       .from("funding_requests")

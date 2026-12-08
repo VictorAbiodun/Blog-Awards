@@ -33,6 +33,8 @@ export async function GET() {
         votingOpensAt: season.voting_opens_at,
         votingClosesAt: season.voting_closes_at,
         showVoteCounts: season.show_vote_counts,
+        powerWeekEnabled: Boolean(season.power_week_enabled),
+        powerWeekEndsAt: season.power_week_ends_at ?? null,
       },
       categories: (categories ?? []).map((c) => ({
         id: c.id,
@@ -100,6 +102,52 @@ export async function POST(request: Request) {
         votingOpensAt: updated.voting_opens_at,
         votingClosesAt: updated.voting_closes_at,
         showVoteCounts: updated.show_vote_counts,
+        powerWeekEnabled: Boolean(updated.power_week_enabled),
+        powerWeekEndsAt: updated.power_week_ends_at ?? null,
+      });
+    }
+
+    if (body.type === "set_power_week") {
+      const enabled = Boolean(body.enabled);
+      const endsAt = typeof body.endsAt === "string" && body.endsAt.trim() ? body.endsAt.trim() : null;
+
+      const { data: updated, error: updateErr } = await admin
+        .from("seasons")
+        .update({
+          power_week_enabled: enabled,
+          power_week_ends_at: endsAt,
+        })
+        .eq("id", currentSeason.id)
+        .select()
+        .single();
+
+      if (updateErr) {
+        return NextResponse.json({ error: updateErr.message }, { status: 500 });
+      }
+
+      await admin.from("audit_logs").insert({
+        user_id: check.user.id,
+        action: enabled ? "power_week_enabled" : "power_week_disabled",
+        target_type: "season",
+        target_id: currentSeason.id,
+        reason: enabled
+          ? `Power Week enabled (2x funding points${endsAt ? ` until ${endsAt}` : ""})`
+          : "Power Week disabled",
+      });
+
+      return NextResponse.json({
+        id: updated.id,
+        name: updated.name,
+        votingStatus: updated.voting_status,
+        votePriceKobo: updated.vote_price_kobo,
+        minTopUpKobo: updated.min_top_up_kobo,
+        maxTopUpKobo: updated.max_top_up_kobo,
+        rulesVersion: updated.rules_version,
+        votingOpensAt: updated.voting_opens_at,
+        votingClosesAt: updated.voting_closes_at,
+        showVoteCounts: updated.show_vote_counts,
+        powerWeekEnabled: Boolean(updated.power_week_enabled),
+        powerWeekEndsAt: updated.power_week_ends_at ?? null,
       });
     }
 
@@ -146,6 +194,8 @@ export async function POST(request: Request) {
       votingOpensAt: updated.voting_opens_at,
       votingClosesAt: updated.voting_closes_at,
       showVoteCounts: updated.show_vote_counts,
+      powerWeekEnabled: Boolean(updated.power_week_enabled),
+      powerWeekEndsAt: updated.power_week_ends_at ?? null,
     });
   } catch (err) {
     return NextResponse.json(

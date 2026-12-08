@@ -176,6 +176,7 @@ export interface BlogAwardApi {
   getAdminSeason(): Promise<{ season: Season; categories: Category[] }>;
   saveSeasonSettings(input: SeasonSettingsInput): Promise<Season>;
   setVotingStatus(status: "open" | "closed"): Promise<Season>;
+  setPowerWeek(input: { enabled: boolean; endsAt: string | null }): Promise<Season>;
   addCategory(input: CategoryInput): Promise<Category>;
   setCategoryStatus(categoryId: string, status: "open" | "closed"): Promise<Category>;
   listAdminPayments(): Promise<Payment[]>;

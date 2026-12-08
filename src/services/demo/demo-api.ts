@@ -1,4 +1,10 @@
 import { slugify } from "@/lib/format";
+import {
+  calculateFundingPoints,
+  effectiveNairaPerPoint,
+  isPowerWeekActive,
+  POWER_WEEK_MULTIPLIER,
+} from "@/lib/promo";
 import type {
   AdminFundingOverview,
   AdminOverview,
@@ -44,6 +50,23 @@ export { resetDemoData };
 const wait = () => (latencyMs > 0 ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve());
 const nowIso = () => new Date().toISOString();
 const SESSION_HOURS = 8;
+
+function buildDemoFundingConfig(season: Season): FundingConfig {
+  const baseNairaPerPoint = 50;
+  const powerWeekActive = isPowerWeekActive(season);
+  const nairaPerPoint = effectiveNairaPerPoint(baseNairaPerPoint, powerWeekActive);
+  return {
+    bankName: "OPay",
+    accountName: "Victor Awards Demo OPay",
+    accountNumber: "9012345678",
+    nairaPerPoint,
+    baseNairaPerPoint,
+    pointsPerBaseUnit: powerWeekActive ? POWER_WEEK_MULTIPLIER : 1,
+    minAmountNaira: baseNairaPerPoint,
+    powerWeekActive,
+    powerWeekEndsAt: season.powerWeekEndsAt ?? null,
+  };
+}
 
 function publicUser(record: DemoUserRecord): User {
   const { password, ...user } = record;
@@ -339,13 +362,7 @@ export const demoApi: BlogAwardApi = {
       balancePoints: balance,
       balanceKobo: balance,
       season: state.season,
-      fundingConfig: {
-        bankName: "OPay",
-        accountName: "Victor Awards Demo OPay",
-        accountNumber: "9012345678",
-        nairaPerPoint: 50,
-        minAmountNaira: 50,
-      },
+      fundingConfig: buildDemoFundingConfig(state.season),
       fundingRequests: requests,
       payments: state.payments.filter((p) => p.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       debits: state.receipts.filter((r) => r.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -354,27 +371,23 @@ export const demoApi: BlogAwardApi = {
 
   async getFundingConfig(): Promise<FundingConfig> {
     await wait();
-    return {
-      bankName: "OPay",
-      accountName: "Victor Awards Demo OPay",
-      accountNumber: "9012345678",
-      nairaPerPoint: 50,
-      minAmountNaira: 50,
-    };
+    const state = readState();
+    return buildDemoFundingConfig(state.season);
   },
 
   async createFundingRequest(amountNaira: number): Promise<FundingRequest> {
     await wait();
     return mutate((state) => {
       const user = requireConfirmed(state);
-      const rate = 50;
-      if (!amountNaira || amountNaira < rate || amountNaira % rate !== 0) {
-        throw new ApiError("validation", `Amount must be at least ₦${rate} and a multiple of ₦${rate}.`);
+      const config = buildDemoFundingConfig(state.season);
+      const minStep = config.minAmountNaira;
+      if (!amountNaira || amountNaira < minStep || amountNaira % minStep !== 0) {
+        throw new ApiError("validation", `Amount must be at least ₦${minStep} and a multiple of ₦${minStep}.`);
       }
       const shortId = user.id.replace(/-/g, "").substring(0, 6).toUpperCase();
       const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
       const reference = `FUND-${shortId}-${randomSuffix}`;
-      const expectedPoints = Math.floor(amountNaira / rate);
+      const expectedPoints = calculateFundingPoints(amountNaira, config.nairaPerPoint);
       const req: FundingRequest = {
         id: newId("fr"),
         reference,
@@ -382,7 +395,7 @@ export const demoApi: BlogAwardApi = {
         fanLabel: user.displayName,
         requestedAmountNaira: amountNaira,
         expectedPoints,
-        conversionRate: rate,
+        conversionRate: config.nairaPerPoint,
         status: "awaiting_payment",
         createdAt: nowIso(),
       };
@@ -708,6 +721,22 @@ export const demoApi: BlogAwardApi = {
       requireAdmin(state);
       state.season.votingStatus = status;
       audit(state, status === "open" ? "Voting opened" : "Voting closed");
+      return state.season;
+    });
+  },
+
+  async setPowerWeek({ enabled, endsAt }) {
+    await wait();
+    return mutate((state) => {
+      requireAdmin(state);
+      state.season.powerWeekEnabled = enabled;
+      state.season.powerWeekEndsAt = endsAt;
+      audit(
+        state,
+        enabled
+          ? `Power Week enabled (2x points${endsAt ? ` until ${endsAt}` : ""})`
+          : "Power Week disabled",
+      );
       return state.season;
     });
   },

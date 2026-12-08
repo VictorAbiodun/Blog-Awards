@@ -1,3 +1,4 @@
+import { DEFAULT_POWER_WEEK_ENDS_AT } from "@/lib/promo";
 import type {
   Announcement,
   Artist,
@@ -115,6 +116,8 @@ const season: Season = {
   votingOpensAt: null,
   votingClosesAt: null,
   showVoteCounts: true,
+  powerWeekEnabled: true,
+  powerWeekEndsAt: DEFAULT_POWER_WEEK_ENDS_AT,
 };
 
 function receipt(n: number, artist: Artist, categoryName: string, votes: number, balanceAfterKobo: number, days: number): VoteReceipt {
