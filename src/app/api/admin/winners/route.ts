@@ -11,33 +11,90 @@ export async function GET() {
     }
 
     const admin = createSupabaseAdminClient();
-    const [{ data: winners, error }, { data: standings, error: standingsError }] = await Promise.all([
-      admin.from("winners").select("*, categories(name), artists(name, slug, votes)").order("created_at", { ascending: false }),
+    const [
+      { data: season },
+      { data: categories, error: catErr },
+      { data: winners, error },
+      { data: standings, error: standingsError },
+      { data: allArtists },
+    ] = await Promise.all([
+      admin.from("seasons").select("id").eq("is_current", true).maybeSingle(),
+      admin.from("categories").select("id, name, display_order").order("display_order"),
+      admin
+        .from("winners")
+        .select("*, categories(name), artists(name, slug, image_path, votes)")
+        .order("created_at", { ascending: false }),
       admin.rpc("get_category_leaderboard"),
+      admin.from("artists").select("id, name, slug, image_path, votes, artist_categories(category_id)").eq("status", "published"),
     ]);
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error || catErr) {
+      return NextResponse.json({ error: error?.message ?? catErr?.message ?? "Failed to load winners" }, { status: 500 });
     }
 
-    // Migration 17 returns the tally for the category the winner actually won.
-    // Without it (or on an older row) fall back to the all-category total.
     const tally = new Map<string, number>();
+    const leaderByCategory = new Map<string, { id: string; name: string; slug: string; votes: number }>();
+
     if (!standingsError) {
-      for (const row of (standings ?? []) as Array<{ category_id: string; artist_id: string; votes: number | string | null }>) {
-        tally.set(`${row.category_id}:${row.artist_id}`, Number(row.votes ?? 0));
+      for (const row of (standings ?? []) as Array<{
+        category_id: string;
+        artist_id: string;
+        artist_name: string;
+        artist_slug: string;
+        votes: number | string | null;
+      }>) {
+        const v = Number(row.votes ?? 0);
+        tally.set(`${row.category_id}:${row.artist_id}`, v);
+        if (!leaderByCategory.has(row.category_id)) {
+          leaderByCategory.set(row.category_id, {
+            id: row.artist_id,
+            name: row.artist_name,
+            slug: row.artist_slug,
+            votes: v,
+          });
+        }
       }
     }
 
-    const formatted = (winners ?? []).map((w) => ({
-      categoryId: w.category_id,
-      categoryName: w.categories?.name ?? "Category",
-      artistId: w.artist_id,
-      artistSlug: w.artists?.slug ?? "nominee",
-      artistName: w.artists?.name ?? "Nominee",
-      votes: tally.get(`${w.category_id}:${w.artist_id}`) ?? w.artists?.votes ?? 0,
-      publishedAt: w.published_at,
-    }));
+    const imageByArtistId = new Map<string, string | undefined>();
+    for (const artist of allArtists ?? []) {
+      imageByArtistId.set(artist.id, artist.image_path ?? undefined);
+    }
+
+    const publishedByCategory = new Map<string, (typeof winners extends Array<infer T> | null ? T : never)>();
+    for (const w of winners ?? []) {
+      if (!season || w.season_id === season.id) {
+        publishedByCategory.set(w.category_id, w);
+      }
+    }
+
+    const formatted = (categories ?? []).map((cat) => {
+      const published = publishedByCategory.get(cat.id);
+      if (published) {
+        return {
+          categoryId: cat.id,
+          categoryName: cat.name,
+          artistId: published.artist_id,
+          artistSlug: published.artists?.slug ?? undefined,
+          artistImageUrl: published.artists?.image_path ?? imageByArtistId.get(published.artist_id),
+          artistName: published.artists?.name ?? "Nominee",
+          votes: tally.get(`${cat.id}:${published.artist_id}`) ?? published.artists?.votes ?? 0,
+          publishedAt: published.published_at,
+        };
+      }
+
+      const leader = leaderByCategory.get(cat.id);
+      return {
+        categoryId: cat.id,
+        categoryName: cat.name,
+        artistId: leader?.id,
+        artistSlug: leader?.slug,
+        artistImageUrl: leader ? imageByArtistId.get(leader.id) : undefined,
+        artistName: leader?.name ?? "No nominees yet",
+        votes: leader?.votes ?? 0,
+        publishedAt: null,
+      };
+    });
 
     return NextResponse.json(formatted);
   } catch (err) {

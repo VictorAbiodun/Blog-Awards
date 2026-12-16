@@ -833,10 +833,15 @@ export const demoApi: BlogAwardApi = {
     return state.categories.map((category) => {
       const leader = leaderFor(state, category.id);
       const published = state.winners.find((w) => w.categoryId === category.id && w.publishedAt);
+      const matchedArtist = published
+        ? state.artists.find((a) => a.name === published.artistName)
+        : leader;
       return {
         categoryId: category.id,
         categoryName: category.name,
         artistName: published?.artistName ?? leader?.name ?? "No artists yet",
+        artistSlug: published?.artistSlug ?? matchedArtist?.slug,
+        artistImageUrl: published?.artistImageUrl ?? matchedArtist?.imageUrl,
         votes: published?.votes ?? (leader ? votesInCategory(leader, category.id) : 0),
         publishedAt: published?.publishedAt ?? null,
       };
@@ -853,7 +858,15 @@ export const demoApi: BlogAwardApi = {
       const category = state.categories.find((c) => c.id === categoryId);
       const leader = leaderFor(state, categoryId);
       if (!category || !leader) throw new ApiError("not_found", "There is no artist to publish for that category.");
-      const winner: Winner = { categoryId, categoryName: category.name, artistName: leader.name, votes: votesInCategory(leader, categoryId), publishedAt: nowIso() };
+      const winner: Winner = {
+        categoryId,
+        categoryName: category.name,
+        artistName: leader.name,
+        artistSlug: leader.slug,
+        artistImageUrl: leader.imageUrl,
+        votes: votesInCategory(leader, categoryId),
+        publishedAt: nowIso(),
+      };
       state.winners = [...state.winners.filter((w) => w.categoryId !== categoryId), winner];
       audit(state, `Published winner for ${category.name}: ${leader.name}`);
       return winner;

@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui/button";
 import { useSession } from "@/hooks/session";
 
 const links = [
+  { href: "/winners", label: "Winners" },
   { href: "/nominees", label: "Nominees" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/#how-it-works", label: "How voting works" },

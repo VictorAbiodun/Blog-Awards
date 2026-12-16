@@ -188,6 +188,8 @@ export interface Winner {
   categoryId: string;
   categoryName: string;
   artistName: string;
+  artistSlug?: string;
+  artistImageUrl?: string;
   votes: number;
   publishedAt: string | null;
 }

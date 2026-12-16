@@ -442,7 +442,7 @@ export const backendApi: BlogAwardApi = {
   async listWinners(): Promise<Winner[]> {
     const supabase = client();
     const [{ data, error }, { data: standings, error: standingsError }] = await Promise.all([
-      supabase.from("winners").select("*, categories(name), artists(name, slug, votes)").not("published_at", "is", null),
+      supabase.from("winners").select("*, categories(name), artists(name, slug, image_path, votes)").not("published_at", "is", null),
       supabase.rpc("get_category_leaderboard"),
     ]);
 
@@ -461,8 +461,8 @@ export const backendApi: BlogAwardApi = {
     return (data ?? []).map((w) => ({
       categoryId: w.category_id,
       categoryName: w.categories?.name ?? "Category",
-      artistId: w.artist_id,
-      artistSlug: w.artists?.slug ?? "nominee",
+      artistSlug: w.artists?.slug ?? undefined,
+      artistImageUrl: w.artists?.image_path ?? undefined,
       artistName: w.artists?.name ?? "Nominee",
       votes: tally.get(`${w.category_id}:${w.artist_id}`) ?? w.artists?.votes ?? 0,
       publishedAt: w.published_at,

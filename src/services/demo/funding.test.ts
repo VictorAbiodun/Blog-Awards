@@ -12,7 +12,17 @@ describe("OPay Manual Funding System", () => {
     await demoApi.logout();
   });
 
-  it("returns funding config with Power Week 2x active by default (₦50 = 2 points)", async () => {
+  async function enableActivePowerWeek() {
+    await demoApi.login(DEMO_ADMIN);
+    await demoApi.setPowerWeek({
+      enabled: true,
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    await demoApi.logout();
+  }
+
+  it("returns funding config with Power Week 2x when active (₦50 = 2 points)", async () => {
+    await enableActivePowerWeek();
     const config = await demoApi.getFundingConfig();
     expect(config.bankName).toBe("OPay");
     expect(config.powerWeekActive).toBe(true);
@@ -45,6 +55,7 @@ describe("OPay Manual Funding System", () => {
   });
 
   it("creates a unique funding request with 2x Power Week expected points", async () => {
+    await enableActivePowerWeek();
     await demoApi.login(DEMO_FAN);
 
     const req = await demoApi.createFundingRequest(5000);
@@ -90,6 +101,7 @@ describe("OPay Manual Funding System", () => {
   });
 
   it("allows administrator to approve payment with actual amount received and credits Power Week 2x points", async () => {
+    await enableActivePowerWeek();
     await demoApi.login(DEMO_FAN);
     const initialBalance = (await demoApi.getWallet()).balancePoints ?? 0;
     const req = await demoApi.createFundingRequest(1000);

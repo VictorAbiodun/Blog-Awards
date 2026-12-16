@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
 import "@fontsource/bebas-neue/index.css";
+import "@fontsource/montserrat/600.css";
+import "@fontsource/montserrat/700.css";
+import "@fontsource/montserrat/800.css";
 import "@fontsource-variable/eb-garamond/wght.css";
 import "./globals.css";
 

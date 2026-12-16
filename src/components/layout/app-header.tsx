@@ -33,6 +33,7 @@ function useBalance(): number | null {
 
 const links = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/winners", label: "Winners" },
   { href: "/nominees", label: "Nominees" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/wallet", label: "Wallet" },
